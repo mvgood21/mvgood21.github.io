@@ -610,6 +610,11 @@ def all_articles(lang):
     out.sort(key=lambda x: x[1]); out.sort(key=lambda x: x[0], reverse=True)
     return [(u, n) for _, u, n in out]
 
+# SEO plan 14 (2026-12): the home pages are on the fixed list (indexed, not to be changed), so new help articles,
+# merged articles and new AX notes must not move their <main>. data/home-pin.json freezes the newest-help list and
+# the per-topic note counts; delete the file to go back to live values.
+HOME_PIN = json.load(open(rel("data/home-pin.json"), encoding="utf-8")) if os.path.isfile(rel("data/home-pin.json")) else {}
+
 def build_home(lang):
     t = T[lang]
     live = live_apps()
@@ -647,7 +652,8 @@ def build_home(lang):
     about_more = f' <a href="{url(lang, "/about/")}">{t["about_link"]}</a>'
     faq = "\n".join(f'      <details><summary>{esc(q)}</summary><div><p>{esc(a_)}{about_more if i == 0 else ""}</p></div></details>'
                     for i, (q, a_) in enumerate(t["home_faq"]))
-    latest = all_articles(lang)[:4]
+    pin = HOME_PIN.get(lang) or {}
+    latest = [tuple(x) for x in pin["latest"]] if "latest" in pin else all_articles(lang)[:4]
     latest_section = ""
     if latest:
         lis = "\n".join(f'        <li><a href="{u}">{esc(n)}</a></li>' for u, n in latest)
@@ -661,7 +667,7 @@ def build_home(lang):
     </section>'''
     # topics, not the newest titles: titles change daily and would move the home page's font subsets (budget 400 KB)
     ax_li = "\n".join(f'        <li><a href="{ax_topic_url(tp, lang)}">{esc(tp[lang]["name"])}</a> '
-                      f'<span class="muted">{AX_T[lang]["ax_n"].format(n=len(a))}</span></li>' for tp, a in ax_by_topic(lang))
+                      f'<span class="muted">{AX_T[lang]["ax_n"].format(n=pin.get("ax_counts", {}).get(tp["id"], len(a)))}</span></li>' for tp, a in ax_by_topic(lang))
     ax_section = f'''
 
     <section aria-labelledby="ax-heading">
