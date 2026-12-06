@@ -24,6 +24,7 @@ import dates  # noqa: E402
 import noindex  # noqa: E402
 import ads  # noqa: E402  (AdSense modes and eligibility, shared with build.py)
 from legal_chrome import STANDALONE_PATHS  # noqa: E402  (pages the build never wraps; not checked)
+import redirects  # noqa: E402  (merged pages: redirect stubs from data/redirects.json, not checked)
 
 ROOT = dates.ROOT
 SITE = "https://sugarmount21.com"
@@ -361,7 +362,7 @@ class Site:
             top = k.split("/", 1)[0]
             if top in ("tools", "data", "assets"): continue
             if k.endswith("index.html") or k == "404.html": out.add(k)
-        return sorted(out - STANDALONE_PATHS)
+        return sorted(out - STANDALONE_PATHS - set(redirects.load(self.root)))
 
     def files_under(self, prefix):
         out = set()

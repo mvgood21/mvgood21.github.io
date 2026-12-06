@@ -34,6 +34,7 @@ import noindex  # noqa: E402  (which pages are noindex)
 import ax_pillar  # noqa: E402  (hand-written guide text on AX topic and series pages)
 import ads  # noqa: E402  (AdSense on AX notes: modes, eligibility, placement, page budget)
 import page_tools  # noqa: E402  (in-browser tools: head stylesheet + deferred script for data-tool pages)
+import redirects  # noqa: E402  (merged pages: data/redirects.json -> redirect pages, not site pages)
 from html.parser import HTMLParser  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -1034,6 +1035,7 @@ def article_links(lang, app_path):
             f = os.path.join(base, slug, "index.html")
             if not os.path.isfile(f): continue
             relp = os.path.relpath(f, ROOT).replace(os.sep, "/")
+            if relp in redirects.PATHS: continue  # merged into another article
             out.append((published(relp), "/" + relp[:-len("index.html")], h1_text(read(relp)) or slug))
     out.sort(key=lambda x: x[1]); out.sort(key=lambda x: x[0], reverse=True)
     return [(u, n) for _, u, n in out]
@@ -2052,7 +2054,7 @@ def all_pages():
         for f in fn:
             if f == "index.html" or (dp == ROOT and f == "404.html"):
                 out.append(os.path.relpath(os.path.join(dp, f), ROOT).replace(os.sep, "/"))
-    return sorted(p for p in out if p not in legal_chrome.STANDALONE_PATHS)
+    return sorted(p for p in out if p not in legal_chrome.STANDALONE_PATHS and p not in redirects.PATHS)
 
 def validate():
     """Fail on data that would produce broken links; warn about policy pages missing from apps.json."""
@@ -2186,6 +2188,8 @@ def main():
     for gone in STORE.unused():  # pages that no longer exist (or became NOINDEX) leave content-dates
         del STORE.entries[gone]
     outputs["data/content-dates.json"] = STORE.dumps()
+    for rp, target in sorted(redirects.REDIRECTS.items()):  # after CSS, feeds and site maps: not a site page
+        outputs[rp] = redirects.page_html(rp, target, SITE, lang_of(rp))
     # site gates (tools/checks.py) over the in-memory outputs, plus the SDS gates
     report = checks.run(ROOT, outputs)
     sds_errs = sds_gates(css_out)
