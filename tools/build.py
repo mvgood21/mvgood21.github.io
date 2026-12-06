@@ -614,6 +614,10 @@ def all_articles(lang):
 # merged articles and new AX notes must not move their <main>. data/home-pin.json freezes the newest-help list and
 # the per-topic note counts; delete the file to go back to live values.
 HOME_PIN = json.load(open(rel("data/home-pin.json"), encoding="utf-8")) if os.path.isfile(rel("data/home-pin.json")) else {}
+# The AX notes on the same fixed list carry a "More AX notes" list inside <main>; a new note can enter it (2026-12-06:
+# the app-open-ad draft moved two of them). data/related-pin.json freezes those lists as {page url: {"related":
+# [[url, h1]], "topic_link": bool}}; delete the file (or one page's entry) to go back to ax_related().
+RELATED_PIN = json.load(open(rel("data/related-pin.json"), encoding="utf-8")) if os.path.isfile(rel("data/related-pin.json")) else {}
 
 def build_home(lang):
     t = T[lang]
@@ -1623,7 +1627,8 @@ def wrap_hand(relpath):
         n_rel = 2 if my_sr else AX_RELATED
         if my_sr:  # same-series notes are in the series box already
             allx = [x for x in allx if (AX_SERIES_OF.get(ax_slug(x[0])) or (None,))[0] is not my_sr[0]]
-        others, same = ax_related(path, lang, tp, allx, n_rel)
+        pin = RELATED_PIN.get(path)
+        others, same = ([tuple(x) for x in pin["related"]], pin["topic_link"]) if pin else ax_related(path, lang, tp, allx, n_rel)
         extra = ""
         if others:
             lis = "".join(f'\n        <li><a href="{u}">{esc(n)}</a></li>' for u, n in others)
