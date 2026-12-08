@@ -1671,7 +1671,7 @@ git log --diff-filter=A --format="%h %ad %s" --date=iso -- &lt;scoring file&gt;
       <h2 id="ax-related-heading">More AX notes</h2>
       <ul>
         <li><a href="https://sugarmount21.com/en/ax/android-assets-gz-suffix/">Pre-gzipping Android assets, measured: zero APK savings, and .pack.gz became .pack with a FileNotFoundException</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/result-card-tap-through/">Rapid taps and an unlocked Retry button: a 600 ms result-card lock, and the 28 crashes a stress run found next</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/hwpx-octet-stream-intent-filter/">On Android, HWPX can arrive as application/octet-stream: an 18-row intent matrix and the intent filter that fits it</a></li>
       </ul>
       <p><a href="https://sugarmount21.com/en/ax/">All AX notes</a></p>
     </section>]]></description>
@@ -1899,8 +1899,8 @@ print("first", shows[:1], "gaps", [b - a for a, b in zip(inter, inter[1:])],
     <section aria-labelledby="ax-related-heading">
       <h2 id="ax-related-heading">More AX notes</h2>
       <ul>
+        <li><a href="https://sugarmount21.com/en/ax/hwpx-octet-stream-intent-filter/">On Android, HWPX can arrive as application/octet-stream: an 18-row intent matrix and the intent filter that fits it</a></li>
         <li><a href="https://sugarmount21.com/en/ax/integration-review-defects/">Every branch passed its AI review, and the merged code still had 12 defects</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/hwp-hancom-resave-check/">Seven edited HWP files in Hancom&#x27;s Android apps: 7 of 7 opened, and the re-save waited for a human sign-in</a></li>
       </ul>
       <p><a href="https://sugarmount21.com/en/ax/">All AX notes</a></p>
     </section>]]></description>
@@ -2151,6 +2151,137 @@ def diff(a_png, b_png, top=300, bottom=330):
       <ul>
         <li><a href="https://sugarmount21.com/en/ax/jpeg-target-size-search/">Fitting a JPEG under a file size limit: quality binary search, a predicted long edge, and a final check against the original</a></li>
         <li><a href="https://sugarmount21.com/en/ax/string-version-compare/">&quot;6.7&quot; &lt; &quot;6.11&quot; is false: comparing Remote Config versions as strings froze content updates</a></li>
+      </ul>
+      <p><a href="https://sugarmount21.com/en/ax/">All AX notes</a></p>
+    </section>]]></description>
+    <pubDate>Sun, 01 Nov 2026 09:00:00 +0900</pubDate>
+  </item>
+  <item>
+    <title>HWPX MIME type and Android intent filters – SugarMount</title>
+    <link>https://sugarmount21.com/en/ax/hwpx-octet-stream-intent-filter/</link>
+    <guid isPermaLink="true">https://sugarmount21.com/en/ax/hwpx-octet-stream-intent-filter/</guid>
+    <description><![CDATA[<section class="hero">
+    <figure class="ax-cover-art"><img src="https://sugarmount21.com/assets/ax/cover/hwpx-octet-stream-intent-filter-en.webp" width="1200" height="900" alt="" fetchpriority="high" decoding="async"></figure>
+      <span class="eyebrow">AX note · Method</span>
+      <h1>On Android, HWPX can arrive as application/octet-stream: an 18-row intent matrix and the intent filter that fits it</h1>
+      <p class="lead">A viewer that only registers document MIME types misses every .hwpx that arrives as octet-stream. Accept octet-stream through one alias, and decide what the file is from its bytes, not its name.</p>
+    <p class="note ax-series-line"><a href="https://sugarmount21.com/en/ax/series/sugardoc-build/">Building the SugarDoc HWP viewer</a> 3/8</p>
+      <p>HWP and HWPX are the document formats of Hancom Office, the Korean word processor. If your viewer app opens .hwp files but is missing from the "Open with" list for .hwpx, the file probably arrived as <code>application/octet-stream</code>, the type for unknown binary data. On a Galaxy S21 (Android 15), Chrome's download list handed us .hwpx as octet-stream, while Samsung My Files sent <code>application/vnd.hancom.hwpx</code>. On October 5, 2026 we sent documents to the release build of our HWP viewer, <a href="https://sugarmount21.com/en/apps/doc-viewer/">SugarDoc</a>, from different apps and in different ways, wrote down 18 rows of what arrived, and then corrected the manifest against that matrix and the E2E runs that followed. Filling in the matrix turned up one crash on a share sent without a read grant. A day later, accepting octet-stream shares made the app appear twice in the chooser for a <code>*/*</code> share.</p>
+    </section>
+    <section aria-labelledby="mime-by-sender">
+      <h2 id="mime-by-sender">The same .hwpx came in under two MIME types</h2>
+      <p>Eleven of the 18 rows come from real apps sending a document: Samsung My Files (4 rows), Chrome (4) and Files (3). The other seven are a debug sender app (2) and adb (5). While the reader was on screen we read <code>typ=</code> and <code>flg=</code> from <code>dumpsys activity activities</code>.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Sender (device)</th><th>.hwpx</th><th>.hwp</th><th>.pdf</th><th>NEW_TASK</th></tr></thead>
+        <tbody>
+          <tr><td>Samsung My Files (S21)</td><td><code>vnd.hancom.hwpx</code></td><td><code>x-hwp</code></td><td><code>pdf</code></td><td>no (0x3000001)</td></tr>
+          <tr><td>Chrome download list (S21)</td><td><code>octet-stream</code></td><td><code>x-hwp</code></td><td>opened by Chrome</td><td>yes (0x13000003)</td></tr>
+          <tr><td>Files (emulator, API 35)</td><td><code>octet-stream</code></td><td><code>x-hwp</code></td><td><code>pdf</code></td><td>no (0x23000003)</td></tr>
+        </tbody>
+      </table></div>
+      <p>Each sender gets its MIME type from a different place. Chrome passed on whatever the download server sent. Files (DocumentsUI) relies on the MIME table of the system image, and the emulator image had no entry for hwpx; when we checked the AOSP MIME table on October 4 it listed <code>x-hwp</code> but not hwpx. Only My Files attached a Hancom type. In an engine test on October 3, My Files sent an .hwpx as <code>vnd.hancom.hwpx</code> even though MediaStore had recorded it as <code>application/octet-stream</code>.</p>
+      <p>Our early research notes assumed that .hwp files arrive as octet-stream too. They don't: in the matrix all three apps sent .hwp as <code>application/x-hwp</code>. Only .hwpx came through as an unknown file, so a viewer that registers only document types opens .hwp yet is missing from the "Open with" list for .hwpx. The user-side fixes are in <a href="https://sugarmount21.com/en/apps/doc-viewer/hwpx-open/">How to open an HWPX or HWP file on Android</a>.</p>
+      <figure class="ax-fig"><img src="https://sugarmount21.com/assets/apps/sugardoc/shot1-en.webp" width="360" height="640" alt="SugarDoc store screenshot: an HWPX notice open in the viewer" loading="lazy"><figcaption>Opening a received file with one tap (SugarDoc store screenshot). This only works if the filter accepts whatever MIME type the sending app chose.</figcaption></figure>
+      <p>PDFs from Chrome never reached us. Chrome opened downloaded PDFs in its own viewer, and the "Open" button in the download-complete message only showed the download list. No filter can change that, so the matrix conclusion just notes that a Chrome PDF has to go through My Files.</p>
+    </section>
+    <section aria-labelledby="one-alias">
+      <h2 id="one-alias">One alias that takes octet-stream, and a byte check behind it</h2>
+      <p>VIEW is received by a single <code>activity-alias</code>, <code>.reader.OpenUnknownFile</code>. One filter holds the 11 document MIME types and five generic ones. One filter means one entry in the chooser.</p>
+      <pre><code>&lt;activity-alias android:name=".reader.OpenUnknownFile"
+    android:enabled="true" android:exported="true"
+    android:targetActivity=".reader.ReaderActivity"&gt;
+  &lt;intent-filter&gt;
+    &lt;action android:name="android.intent.action.VIEW" /&gt;
+    &lt;category android:name="android.intent.category.DEFAULT" /&gt;
+    &lt;data android:scheme="content" /&gt;
+    &lt;!-- 11 document types: pdf, x-pdf, x-hwp, haansofthwp, vnd.hancom.hwp,
+         vnd.haansoft-hwp, hwp+zip, x-hwp+zip, haansofthwpx,
+         vnd.hancom.hwpx, x-hwpx --&gt;
+    &lt;data android:mimeType="application/vnd.hancom.hwpx" /&gt;
+    &lt;!-- 5 generic types --&gt;
+    &lt;data android:mimeType="application/octet-stream" /&gt;
+    &lt;data android:mimeType="binary/octet-stream" /&gt;
+    &lt;data android:mimeType="application/x-download" /&gt;
+    &lt;data android:mimeType="application/download" /&gt;
+    &lt;data android:mimeType="application/force-download" /&gt;
+  &lt;/intent-filter&gt;
+&lt;/activity-alias&gt;</code></pre>
+      <p><code>x-download</code> is there because on October 4 attachments from korea.kr, a Korean government website, arrived with that type and Chrome did not remap it. Every type is lowercase: the Android documentation says MIME matching in the framework is case-sensitive.</p>
+      <p>Taking octet-stream puts the app in the chooser for every unnamed file, so the reader reads the first 64 KB and decides the format from bytes, copying the whole file first when the proof sits further in. A PDF needs <code>%PDF-</code> in its first 1 KB. HWP 5 needs a CFB container whose FileHeader says "HWP Document File". HWPX needs a ZIP whose first entry is a stored <code>mimetype</code> reading <code>application/hwp+zip</code>. HWP 3 has its own signature. The MIME type and file name can only soften a verdict, never create one. On a local set of 635 files (255 documents, the rest files that must be rejected) the check made no wrong calls.</p>
+      <p>The last two matrix rows test this on a device. We built a 4 KiB file with an m4a header (<code>ftyp M4A</code>) and sent it named .hwp with type <code>application/x-hwp</code>. On the S21 the chooser started 197 to 215 ms after the VIEW; with only one other app able to take the file, the system went straight to the phone's other office viewer, and no copy stayed in our app. The emulator has no other app that takes HWP, so there we sent the same file as <code>application/pdf</code>; the hand-off to Google Drive's PDF viewer took 435 ms.</p>
+    </section>
+    <section aria-labelledby="send-crash">
+      <h2 id="send-crash">A share without a read grant crashed SendEntryActivity</h2>
+      <p>Shares (SEND) land in <code>SendEntryActivity</code>, which has no UI: it forwards to the reader in onCreate and finishes. In one adb row of the October 5 matrix we shared a PDF with only <code>EXTRA_STREAM</code> and no <code>--grant-read-uri-permission</code>. The activity died with a SecurityException and took the process with it.</p>
+      <ol>
+        <li>The sender passed a URI but no read permission for it.</li>
+        <li>The code the agent wrote added <code>FLAG_GRANT_READ_URI_PERMISSION</code> to the intent it forwarded to the reader, trying to pass on a grant the app never held.</li>
+        <li>The system refused that <code>startActivity</code> with a SecurityException, the exception escaped onCreate, and the process went down.</li>
+      </ol>
+      <p>The fix, <code>SendForward</code>, catches only that exception and forwards again without the grant flag and without ClipData. The reader then tries the URI and, if it can't read it, shows the "can't access" screen (E1).</p>
+      <pre><code>fun start(forward: Intent, start: (Intent) -&gt; Unit) {
+    try {
+        start(forward)
+    } catch (e: SecurityException) {
+        start(withoutGrant(forward))  // drop the grant flag and ClipData
+    }
+}</code></pre>
+      <p>A JVM unit test pins this down, and the device smoke script sends an ungranted SEND on every run. In the 1.0.0 (3) regression on October 8, the eight smoke checks that include this step passed 8 of 8 on both the S21 (Android 15) and the S20 (Android 13). In the matrix only the adb row with the grant removed produced the crash; none of the real-app rows did. We don't know which apps, if any, share this way.</p>
+    </section>
+    <section aria-labelledby="listed-twice">
+      <h2 id="listed-twice">Adding a SEND alias listed the app twice</h2>
+      <p>In the E2E run of October 5 and 6, a scenario that simulates a mail share drew the first page in 21 of 25 cases on the S21 and 20 of 25 on the S20 in its final round. Every failure was an .hwpx shared as octet-stream, because the first design accepted SEND only for the 11 document types. The E2E report suggested deciding after measuring real mail apps; on October 6 the operator chose to accept octet-stream shares first, and the code comment records the reason as "mail apps share .hwpx that way".</p>
+      <p>The agent added a new alias, <code>SendUnknownFile</code>, for octet-stream shares. After that, a share typed <code>*/*</code> matched both the existing <code>SendEntryActivity</code> filter and the new alias, because Android matches a <code>*/*</code> intent against any typed filter. The S20 chooser showed two identical "SugarDoc" entries; on the S21 an extra one-item resolver step appeared.</p>
+      <p>On October 7 we changed it so that only one component is enabled for any given intent. <code>SendEntryActivity</code> lost its filter and became <code>exported=false</code>, and SEND now goes through one of two aliases: <code>SendUnknownFile</code> (11 document types plus octet-stream) while the setting is on, <code>SendDocument</code> (11 types) while it is off. After SEND was fixed, the recheck found that VIEW <code>*/*</code> also matched both <code>ReaderActivity</code> and <code>OpenUnknownFile</code>, a layout that had been there since the October 5 matrix. Tests assumed the <code>ReaderActivity</code> filter, so it was set aside at first and given the same treatment later that day. When the setting changes, the alias taking over is enabled before the other is disabled, so there can briefly be two entries but never zero.</p>
+      <p>We checked with <code>cmd package query-activities</code>. On the S21 release build with the setting on, VIEW for <code>*/*</code>, pdf, hwpx and octet-stream all resolved to <code>OpenUnknownFile</code> alone; with it off, to <code>ViewDocument</code> alone, and octet-stream to nothing. A recheck the same day showed one "SugarDoc" in both the "Open with" and the share choosers.</p>
+      <p>Keep exactly one enabled component per action for each MIME type.</p>
+    </section>
+    <aside class="ax-cta ax-cta--inline"><p>Running into the same problem? Email us what you are seeing and we will reply. <a href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20On%20Android%2C%20HWPX%20can%20arrive%20as%20application/octet-stream%3A%20an%2018-row%20intent%20matrix%20and%20the%20intent%20filter%20that%20fits%20it">Email us</a></p></aside>
+    <section aria-labelledby="not-chosen">
+      <h2 id="not-chosen">Why not */*, pathPattern, or off by default</h2>
+      <p>We never declared a <code>*/*</code> filter; it would put a document viewer in the list for every photo and recording. Octet-stream carries the same risk on a smaller scale, limited to unnamed files, and the byte check hands non-documents straight on. <code>application/zip</code> and <code>application/unknown</code> stay out until a real app is seen sending them.</p>
+      <p>Matching .hwpx with <code>pathPattern</code> doesn't work for content URIs. My Files handed us a URI shaped like <code>content://media/external/file/N</code>, with no file name in the path. The Android documentation says the path attributes of <code>&lt;data&gt;</code> mean something only when the filter names a host. You can widen the host to <code>*</code> so the path condition applies to any sender, but a URI like that has no extension in its path to match. On October 4 we read a competing app's manifest: it accepted octet-stream only under a pathPattern, and its reviews included complaints that .hwpx didn't appear in the "Open with" list. That link between the manifest and the reviews is our inference.</p>
+      <p>Shipping the generic alias switched off was the other option. In the matrix, turning the setting off and sending an octet-stream VIEW removed the app from the chooser, so off by default means .hwpx from Chrome and Files never lists us. On October 5 the operator approved on by default. The decision table weighed being listed in "Open with" against backlash at an app that grabs files. The setting "Show for all file types" lets users turn it off, and the product spec says a high rejection rate on the generic alias sends us back to off by default or to fewer MIME types.</p>
+    </section>
+    <section aria-labelledby="kakao">
+      <h2 id="kakao">KakaoTalk opened the files, but nobody wrote down the MIME type</h2>
+      <p>The agent could not test KakaoTalk, Korea's main messaging app: a second account has to send the file. The matrix put KakaoTalk, Naver Mail (a Korean webmail service) and Gmail in a separate table of checks for the owner. The October 9 release record has the operator's result: on a Galaxy S23, four test folders sent from another KakaoTalk account (an HWPX official letter, an HWP5 official letter, a PDF and an old HWP3 file) all opened in the viewer. The record has no MIME type and no NEW_TASK flag. Today's filter takes both the document types and octet-stream, so the fact that the files opened doesn't tell us which one KakaoTalk used.</p>
+      <p>The device coverage is narrow too. The matrix ran on the S21 (Android 15) and an API 35 emulator, and the regression added the S20 (Android 13). We didn't look at other manufacturers' file apps, and Files by Google wasn't installed on any test device.</p>
+    </section>
+    <section aria-labelledby="how-to">
+      <h2 id="how-to">Building the same intent matrix for your app with adb</h2>
+      <ol>
+        <li>Open an .hwpx, an .hwp and a .pdf from each sender. While your reader is on screen, record the MIME type, flags and authority. Leave file names out.<pre><code>adb shell dumpsys activity activities | grep -A3 &lt;package&gt;</code></pre></li>
+        <li>Count how many times your package matches each type. For VIEW and SEND alike, <code>*/*</code>, each document type and octet-stream should give exactly one.<pre><code>adb shell cmd package query-activities --brief \
+  -a android.intent.action.VIEW -t '*/*' -d content://x/y</code></pre></li>
+        <li>Share without a read grant. The app must not crash; it should end on its "can't access" screen.<pre><code>adb shell am start -a android.intent.action.SEND \
+  -t application/pdf --eu android.intent.extra.STREAM &lt;content URI&gt;</code></pre></li>
+        <li>VIEW a non-document, such as an m4a, named .hwp with a document MIME type. Check that it goes to the chooser and that no copy stays in app storage.</li>
+        <li>Turn the generic-type setting off and send an octet-stream VIEW. Your app should be missing from the chooser and come back when the setting is on again.</li>
+        <li>Messenger and mail apps need a second account to send from.</li>
+      </ol>
+      <p>The engine side is in <a href="https://sugarmount21.com/en/ax/hwp-viewer-rhwp-webview/">Building an Android HWP viewer: rhwp in a WebView, measured on 222 documents</a>, and the same app's PDF path problem is in <a href="https://sugarmount21.com/en/ax/androidx-pdf-isolated-process/">androidx.pdf beta01 runs your Application.onCreate a second time, in an isolated process, and the PDF silently never opens</a>.</p>
+    </section>
+    <section aria-labelledby="next">
+      <h2 id="next">Next: mail app MIME types, and the setting under an open reader</h2>
+      <p>We haven't opened a Naver Mail or Gmail attachment yet. Mail apps were the stated reason for accepting octet-stream shares, so recording their MIME types with dumpsys comes first. We also haven't tried switching the setting while a reader opened through the alias that gets disabled is still on screen; the system might close that reader, or returning to it from Recents might fail. The rule to roll back on a high rejection rate is written down, but there is no record yet of anyone reading that number.</p>
+    </section>
+    <aside class="ax-cta" aria-labelledby="ax-cta-h"><p class="ax-cta-title" id="ax-cta-h">Questions, consulting or collaboration</p><p>Email us with a question about this note, consulting on app development or on adopting AI agents such as Claude Code, or a collaboration idea.</p><p><a class="button" href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20On%20Android%2C%20HWPX%20can%20arrive%20as%20application/octet-stream%3A%20an%2018-row%20intent%20matrix%20and%20the%20intent%20filter%20that%20fits%20it">Email us</a> <span class="muted">sugarmount21@gmail.com</span> · <a href="https://sugarmount21.com/en/ax/rss.xml">Subscribe via RSS</a></p></aside>
+    <nav class="box ax-series-box" aria-label="Series contents"><p><strong><a href="https://sugarmount21.com/en/ax/series/sugardoc-build/">Building the SugarDoc HWP viewer: all 8 parts</a></strong></p><ol><li value="2"><a href="https://sugarmount21.com/en/ax/hwp-viewer-rhwp-webview/">Building an Android HWP viewer: rhwp in a WebView, measured on 222 documents</a></li><li value="4"><a href="https://sugarmount21.com/en/ax/androidx-pdf-isolated-process/">androidx.pdf beta01 runs your Application.onCreate a second time, in an isolated process, and the PDF silently never opens</a></li></ol></nav>
+    <section aria-labelledby="faq">
+      <h2 id="faq">FAQ</h2>
+      <div class="faq">
+        <details><summary>What is the MIME type of an .hwpx file on Android?</summary><div><p>It depends on the sending app. On October 5, 2026, Samsung My Files sent <code>application/vnd.hancom.hwpx</code>, while Chrome's download list and Files on the emulator sent <code>application/octet-stream</code>. Our filter lists <code>application/haansofthwpx</code>, <code>application/vnd.hancom.hwpx</code>, <code>application/x-hwpx</code>, <code>application/hwp+zip</code> and octet-stream together.</p></div></details>
+        <details><summary>Can I match .hwpx with pathPattern in an intent filter?</summary><div><p>Not for content URIs. The URI Samsung My Files handed us, <code>content://media/external/file/N</code>, carries no file name to match. Match on MIME type and check the bytes.</p></div></details>
+      </div>
+    </section>
+    <p class="note">Sources: the SugarDoc repository's intent matrix QA document (2026-10-05), on-device E2E reports (Oct 5 to 7) and the 1.0.0 release record (Oct 8 and 9). Device serials and document names are left out.</p>
+    <p class="muted">This note is written from values SugarMount measured itself; an AI coding agent was used to draft it.</p>
+    <section aria-labelledby="ax-related-heading">
+      <h2 id="ax-related-heading">More AX notes</h2>
+      <ul>
+        <li><a href="https://sugarmount21.com/en/ax/result-card-tap-through/">Rapid taps and an unlocked Retry button: a 600 ms result-card lock, and the 28 crashes a stress run found next</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/realism-score-not-3d/">Verifying an AI agent&#x27;s &quot;done&quot; report: 95.2% vs a 92.3% cap</a></li>
       </ul>
       <p><a href="https://sugarmount21.com/en/ax/">All AX notes</a></p>
     </section>]]></description>
@@ -2970,10 +3101,10 @@ lifecycleScope.launch {
     <section aria-labelledby="ax-related-heading">
       <h2 id="ax-related-heading">More AX notes</h2>
       <ul>
+        <li><a href="https://sugarmount21.com/en/ax/hwpx-octet-stream-intent-filter/">On Android, HWPX can arrive as application/octet-stream: an 18-row intent matrix and the intent filter that fits it</a></li>
         <li><a href="https://sugarmount21.com/en/ax/string-version-compare/">&quot;6.7&quot; &lt; &quot;6.11&quot; is false: comparing Remote Config versions as strings froze content updates</a></li>
         <li><a href="https://sugarmount21.com/en/ax/jpeg-target-size-search/">Fitting a JPEG under a file size limit: quality binary search, a predicted long edge, and a final check against the original</a></li>
         <li><a href="https://sugarmount21.com/en/ax/android-assets-gz-suffix/">Pre-gzipping Android assets, measured: zero APK savings, and .pack.gz became .pack with a FileNotFoundException</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/llm-explain-cost-limits/">The first LLM feature in a spell-check app: cost, model evaluation and daily caps for &quot;Why is this wrong?&quot;</a></li>
         <li><a href="https://sugarmount21.com/en/ax/build-measures-contrast/">4.5:1 contrast in the site build: the dark hover pair that failed for 7 of 11 apps</a></li>
         <li><a href="https://sugarmount21.com/en/ax/result-card-tap-through/">Rapid taps and an unlocked Retry button: a 600 ms result-card lock, and the 28 crashes a stress run found next</a></li>
       </ul>
@@ -3216,8 +3347,8 @@ tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(":core
       <ul>
         <li><a href="https://sugarmount21.com/en/ax/jpeg-target-size-search/">Fitting a JPEG under a file size limit: quality binary search, a predicted long edge, and a final check against the original</a></li>
         <li><a href="https://sugarmount21.com/en/ax/compose-korean-line-break/">Jetpack Compose splits Korean between syllables, but the stacked &#x27;R/u/l/e&#x27; label came from how a Row measures</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/hwpx-octet-stream-intent-filter/">On Android, HWPX can arrive as application/octet-stream: an 18-row intent matrix and the intent filter that fits it</a></li>
         <li><a href="https://sugarmount21.com/en/ax/ndk-16kb-page-blue-tint/">Android 16 KB page size: add the linker flag before you upgrade the NDK (NDK 27 and 29 tinted our photos blue)</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/android-assets-gz-suffix/">Pre-gzipping Android assets, measured: zero APK savings, and .pack.gz became .pack with a FileNotFoundException</a></li>
         <li><a href="https://sugarmount21.com/en/ax/subscription-details-94-percent/">A month of &#x27;temporary error&#x27;: our subscription details screen never waited for products, and 1 of 16 users started checkout</a></li>
         <li><a href="https://sugarmount21.com/en/ax/hwp-hancom-resave-check/">Seven edited HWP files in Hancom&#x27;s Android apps: 7 of 7 opened, and the re-save waited for a human sign-in</a></li>
       </ul>
@@ -4097,6 +4228,103 @@ font.save(dst)</code></pre>
     <pubDate>Fri, 23 Oct 2026 09:00:00 +0900</pubDate>
   </item>
   <item>
+    <title>androidx.pdf&#x27;s isolated process runs onCreate – SugarMount</title>
+    <link>https://sugarmount21.com/en/ax/androidx-pdf-isolated-process/</link>
+    <guid isPermaLink="true">https://sugarmount21.com/en/ax/androidx-pdf-isolated-process/</guid>
+    <description><![CDATA[<section class="hero">
+    <figure class="ax-cover-art"><img src="https://sugarmount21.com/assets/ax/cover/androidx-pdf-isolated-process-en.webp" width="1200" height="900" alt="" fetchpriority="high" decoding="async"></figure>
+      <span class="eyebrow">AX notes · Incident</span>
+      <h1>androidx.pdf beta01 runs your Application.onCreate a second time, in an isolated process, and the PDF silently never opens</h1>
+      <p class="lead">androidx.pdf's isolated PDF service runs Application.onCreate too. Make Process.isIsolated() the first statement of onCreate, return early, and pin that position with a test so nobody moves it.</p>
+    <p class="note ax-series-line"><a href="https://sugarmount21.com/en/ax/series/sugardoc-build/">Building the SugarDoc HWP viewer</a> 4/8</p>
+      <p>If you added Jetpack's androidx.pdf library to your app and PDFs fail to open without any error, look at your <code>Application.onCreate</code> first. While building <a href="https://sugarmount21.com/en/apps/doc-viewer/">HWP Viewer SugarDoc</a>, our Android viewer for Korean word-processor files and PDFs, a release build without <code>if (Process.isIsolated()) return</code> as the first line of <code>onCreate</code> could not open a PDF on a Galaxy S21 running Android 15 (October 5, 2026). The PDF service's isolated process ran our <code>onCreate</code>, crashed on SharedPreferences, and the app got no error callback for the roughly 6.5 seconds of log we saved. With the guard, the same phone opened a 5-page PDF in 81 ms.</p>
+    </section>
+    <section aria-labelledby="isolated-oncreate">
+      <h2 id="isolated-oncreate">The isolated process creates your Application too</h2>
+      <p>androidx.pdf 1.0.0-beta01 does its PDF parsing in a service called <code>PdfDocumentServiceImpl</code>, declared with <code>isolatedProcess</code>. Android starts that process with your <code>Application</code> class and calls its <code>onCreate</code>. An isolated process has no access to your app's storage, so storage work in <code>onCreate</code> kills it. We measured SharedPreferences; the code comment in our app also names DataStore and Firebase.</p>
+      <p>Our spike app (Compose <code>PdfViewer</code> plus <code>SandboxedPdfLoader</code>, an R8-minified release build) wrote a SharedPreferences value in <code>onCreate</code> on purpose. This is the unguarded run:</p>
+      <pre><code>02:35:47.092 I M0V8: APP_ONCREATE pid=1678 isolated=true guard=false proc=kr.sugar.m0v8:androidx.pdf.service.PdfDocumentServiceImpl
+02:35:47.093 E M0V8: APP_INIT failed isolated=true: java.lang.IllegalStateException: SharedPreferences cannot be accessed if UserManager is not available. (e.g. from inside an isolated process)
+02:35:47.093 E AndroidRuntime: FATAL EXCEPTION: main
+02:35:47.110 I ActivityManager: Process kr.sugar.m0v8:androidx.pdf.service.PdfDocumentServiceImpl (pid 1678) has died</code></pre>
+      <p>The app process stayed alive, so no crash dialog appeared. Between the service dying and the last log line at 02:35:53.689, the "document opened" line (<code>V8_OPEN</code>) never showed up, and nothing told the app the open had failed. The guarded build, run on the same phone about two minutes earlier, let the isolated process return from <code>onCreate</code> at once and opened a 466,529-byte, 5-page PDF in 81 ms.</p>
+    </section>
+    <section aria-labelledby="timeline">
+      <h2 id="timeline">How it was found, October 4 to October 8</h2>
+      <p>This order comes only from the docs and git. There are no intermediate commits: everything below landed in one commit on October 8.</p>
+      <ol>
+        <li><strong>Oct 4</strong>: the design cross-check document noted that the PDF sandbox service is an isolated process and that Application.onCreate runs there too, tagged "verified/estimated". The implementation plan written the same day added spike V8 to test it.</li>
+        <li><strong>Oct 5, 02:33</strong>: guarded release build on the S21. The isolated process logged <code>isolated=true guard=true</code>, and the PDF opened.</li>
+        <li><strong>Oct 5, 02:35</strong>: unguarded build. The isolated process died as shown above, and the PDF never opened.</li>
+        <li><strong>Oct 5 (spike report)</strong>: a verification agent recomputed the measuring agent's numbers. This is where "8 seconds" became "about 6.5 seconds".</li>
+        <li><strong>Oct 5 (real app)</strong>: the guard went into the real app, with a record that deleting it makes the test fail.</li>
+        <li><strong>Oct 8</strong>: the first internal test build's commit shipped the guard and the architecture test together with the rest of the app.</li>
+      </ol>
+      <p>The design cross-check flagged it first, and the spike then reproduced the failure on purpose.</p>
+    </section>
+    <section aria-labelledby="architecture-test">
+      <h2 id="architecture-test">A unit test keeps the guard as the first statement</h2>
+      <p>In the app class the guard is the first statement of <code>onCreate</code>. The comment above it says it must stay first and names the architecture test that enforces it.</p>
+      <pre><code>override fun onCreate() {
+    if (Process.isIsolated()) return
+    super.onCreate()
+    container = AppContainer(this)
+}</code></pre>
+      <p>The test reads the source file and checks that the first statement after <code>override fun onCreate()</code> is exactly that string. It also rejects code that runs before <code>onCreate</code>, because that runs in the isolated process as well: member properties with initializers, <code>init</code> blocks, a companion object and <code>attachBaseContext</code>. Only <code>lateinit</code> and <code>by lazy</code> members are allowed. A second test feeds the detector a sample with five such lines and requires exactly five hits, so the detector itself cannot go quiet.</p>
+      <p>If your app uses androidx.pdf, put this guard first in <code>onCreate</code> and pin it with a test. Code review will not hold it there. Initialization code piles up in <code>onCreate</code> over time, and most of it touches storage. We checked the test by deleting the guard and watching it fail; the method is in <a href="https://sugarmount21.com/en/ax/guard-removal-test/">Catch fake AI-written tests by deleting their guards</a>.</p>
+    </section>
+    <aside class="ax-cta ax-cta--inline"><p>Running into the same problem? Email us what you are seeing and we will reply. <a href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20androidx.pdf%20beta01%20runs%20your%20Application.onCreate%20a%20second%20time%2C%20in%20an%20isolated%20process%2C%20and%20the%20PDF%20silently%20never%20opens">Email us</a></p></aside>
+    <section aria-labelledby="ai-miss">
+      <h2 id="ai-miss">The measuring agent said 8 seconds; the log said 6.5</h2>
+      <p>Two AI coding agents split the spike. A measuring agent ran the phone and reported. A separate verification agent reopened the saved evidence files and recomputed every number. The spike report's header says it plainly: the numbers in it are the verification agent's corrected values.</p>
+      <p>The measuring agent reported that the unguarded build sat unresponsive for "8 seconds". The verification agent went back to the logcat and changed it to "about 6.5 seconds". That 6.5 is how long the saved log runs, and the PDF never opened inside it. Recounting while writing this note: from the process death at 02:35:47.110 to the last line is 6.6 seconds.</p>
+      <p>The same section lists seven corrections. Open times went from 183/99 ms to 81/59 ms, and search times from 95 to 211 ms to 286/64 ms. The scroll evidence was thrown out because the first-page and last-page screenshots had the same md5. The agent that was wrong and the agent that fixed it were both AI; there is no record of a person correcting these numbers. Measurement and verification go to different agents, and only corrected values reach the document.</p>
+    </section>
+    <section aria-labelledby="other-paths">
+      <h2 id="other-paths">The isolated service had other ways to die</h2>
+      <p>The guard covers one route: dying inside <code>onCreate</code>. The isolated service can die for other reasons, so the reader's <code>ReaderController</code> puts an 8-second timeout on openDocument (<code>PDF_OPEN_TIMEOUT_MS = 8_000L</code>, counted only while the reader is on screen) and ends on an error screen. In the pre-release checks we killed the service with <code>am crash</code> during openDocument, 3 runs on each of 2 devices. Each run either showed E14 (try again) or reconnected and drew the first page, all within 0.5 to 2.4 seconds.</p>
+      <p>The nastier route came after a document had opened. When the service died, androidx.pdf showed a Material error Snackbar styled with <code>ThemeOverlay.AppCompat.Dark</code>. It read attributes such as <code>?attr/colorAccent</code> that our platform theme does not define, threw InflateException, and this time took down the app process itself. Adding 7 AppCompat color attributes to the reader theme fixed it, with the parent theme still a platform theme. After the fix, 9 runs on the S21 had zero app crashes.</p>
+      <p>We added no R8 keep rules and the release build still worked. The APK grew from 1,263,741 to 2,640,995 bytes, +1,377,254 bytes (dex +666,472, arsc +532,888, res +134,546). Measurements for the same app's HWP engine are in <a href="https://sugarmount21.com/en/ax/hwp-viewer-rhwp-webview/">Building an Android HWP viewer: rhwp in a WebView, measured on 222 documents</a>.</p>
+      <figure class="ax-fig"><img src="https://sugarmount21.com/assets/ax/androidx-pdf-isolated-process-1-en.webp" width="1200" height="492" alt="Bar chart: of the 1,377,254-byte APK growth, dex is 666,472 bytes, arsc 532,888 and res 134,546." loading="lazy"><figcaption>With no added keep rules, the release APK grew by 1,377,254 bytes.</figcaption></figure>
+    </section>
+    <section aria-labelledby="checklist">
+      <h2 id="checklist">Checklist for adding androidx.pdf</h2>
+      <ul>
+        <li>Make <code>if (Process.isIsolated()) return</code> the first line of <code>Application.onCreate</code>, and pin its position with a test.</li>
+        <li>Property initializers, <code>init</code> blocks, companion objects and <code>attachBaseContext</code> also run in the isolated process. Defer anything that touches storage with <code>lateinit</code> or <code>by lazy</code>.</li>
+        <li>When a PDF silently fails to open, filter logcat by the isolated process name (<code>:androidx.pdf.service.PdfDocumentServiceImpl</code>).</li>
+        <li>Put a timeout on openDocument, then kill the service with <code>am crash</code> mid-open and check that the reader ends on an error screen.</li>
+        <li>If the reader uses a platform theme, add the AppCompat color attributes the error Snackbar reads, and kill the service after a document opens to check the app survives.</li>
+      </ul>
+    </section>
+    <section aria-labelledby="if-again">
+      <h2 id="if-again">If I did it again</h2>
+      <p>I would not measure "no response" by the length of a log file. Two log lines in the spike app, one when openDocument is called and one when the timeout fires, would have left nothing to argue about between 8 and 6.5 seconds.</p>
+      <p>I would also build a way to reproduce the no-callback 8-second timeout on a phone first. Today that path is covered only by JVM tests, because a release build gave us no way to freeze the isolated process (SIGSTOP). I would check transitive dependencies in the spike, too. The spike evidence had no dependency tree, so that item stayed unconfirmed; we only learned that androidx.pdf brings in appcompat 1.7.0, fragment 1.5.4 and material 1.13.0 later that day, while building the real app. Next spike, the output of <code>./gradlew :app:dependencies</code> goes into the evidence folder from the start.</p>
+    </section>
+    <aside class="ax-cta" aria-labelledby="ax-cta-h"><p class="ax-cta-title" id="ax-cta-h">Questions, consulting or collaboration</p><p>Email us with a question about this note, consulting on app development or on adopting AI agents such as Claude Code, or a collaboration idea.</p><p><a class="button" href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20androidx.pdf%20beta01%20runs%20your%20Application.onCreate%20a%20second%20time%2C%20in%20an%20isolated%20process%2C%20and%20the%20PDF%20silently%20never%20opens">Email us</a> <span class="muted">sugarmount21@gmail.com</span> · <a href="https://sugarmount21.com/en/ax/rss.xml">Subscribe via RSS</a></p></aside>
+    <nav class="box ax-series-box" aria-label="Series contents"><p><strong><a href="https://sugarmount21.com/en/ax/series/sugardoc-build/">Building the SugarDoc HWP viewer: all 8 parts</a></strong></p><ol><li value="3"><a href="https://sugarmount21.com/en/ax/hwpx-octet-stream-intent-filter/">On Android, HWPX can arrive as application/octet-stream: an 18-row intent matrix and the intent filter that fits it</a></li><li value="5"><a href="https://sugarmount21.com/en/ax/pdf-save-back-seven-points/">We pressed BACK at seven moments before shipping one &#x27;Save as PDF&#x27; button</a></li></ol></nav>
+    <section aria-labelledby="faq">
+      <h2 id="faq">FAQ</h2>
+      <div class="faq">
+        <details><summary>Why does androidx.pdf fail to open a PDF without any error?</summary><div><p>Usually because its isolated service process died. Filter logcat by the process name <code>:androidx.pdf.service.PdfDocumentServiceImpl</code> and look for FATAL EXCEPTION. If Application.onCreate touches storage, only that process dies, and the app gets no callback.</p></div></details>
+        <details><summary>Why does SharedPreferences throw IllegalStateException in an isolated process?</summary><div><p>An isolated process cannot use UserManager, so SharedPreferences cannot open. The message we saw was "SharedPreferences cannot be accessed if UserManager is not available. (e.g. from inside an isolated process)". Return early from Application.onCreate when Process.isIsolated() is true.</p></div></details>
+        <details><summary>Does androidx.pdf beta01 need extra R8 keep rules?</summary><div><p>Not in our app. On 2026-10-05 an R8 release build with no added keep rules opened, searched and selected text on a Galaxy S21. We also confirmed that four of its AARs ship no consumer rules file.</p></div></details>
+      </div>
+    </section>
+    <p class="note">Sources: the SugarDoc spike report (2026-10-05) and the two S21 logcat files saved then, plus the app class and test code in the October 8 commit (checked October 21).</p>
+    <p class="muted">This note is written from values SugarMount measured itself; an AI coding agent was used to draft it.</p>
+    <section aria-labelledby="ax-related-heading">
+      <h2 id="ax-related-heading">More AX notes</h2>
+      <ul>
+        <li><a href="https://sugarmount21.com/en/ax/android-assets-gz-suffix/">Pre-gzipping Android assets, measured: zero APK savings, and .pack.gz became .pack with a FileNotFoundException</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/compose-korean-line-break/">Jetpack Compose splits Korean between syllables, but the stacked &#x27;R/u/l/e&#x27; label came from how a Row measures</a></li>
+      </ul>
+      <p><a href="https://sugarmount21.com/en/ax/">All AX notes</a></p>
+    </section>]]></description>
+    <pubDate>Thu, 22 Oct 2026 09:00:00 +0900</pubDate>
+  </item>
+  <item>
     <title>Korean line breaks in Compose and stacked labels – SugarMount</title>
     <link>https://sugarmount21.com/en/ax/compose-korean-line-break/</link>
     <guid isPermaLink="true">https://sugarmount21.com/en/ax/compose-korean-line-break/</guid>
@@ -4217,6 +4445,96 @@ FlowRow(
         <li><a href="https://sugarmount21.com/en/ax/interstitial-frequency-timeline/">We set interstitial frequency from device timelines, and tutorials don&#x27;t count</a></li>
       </ul>
       <p><a href="https://sugarmount21.com/en/ax/topic/android/">All notes on Android development</a> · <a href="https://sugarmount21.com/en/ax/">All AX notes</a></p>
+    </section>]]></description>
+    <pubDate>Wed, 21 Oct 2026 09:00:00 +0900</pubDate>
+  </item>
+  <item>
+    <title>Claude Code parallel agents: 10 tasks, 3 at a time – SugarMount</title>
+    <link>https://sugarmount21.com/en/ax/parallel-agent-workstreams/</link>
+    <guid isPermaLink="true">https://sugarmount21.com/en/ax/parallel-agent-workstreams/</guid>
+    <description><![CDATA[<section class="hero">
+    <figure class="ax-cover-art"><img src="https://sugarmount21.com/assets/ax/cover/parallel-agent-workstreams-en.webp" width="1200" height="900" alt="" fetchpriority="high" decoding="async"></figure>
+      <span class="eyebrow">AX notes · Measurement</span>
+      <h1>Claude Code parallel agents: 10 workstreams, 3 at a time</h1>
+      <p class="lead">Across 10 workstreams, only three code-writing Claude Code agents ever ran at the same time. The cap came from 4 GB of free RAM and two shared test phones, not from how many agents we were allowed to start.</p>
+    <p class="note ax-series-line"><a href="https://sugarmount21.com/en/ax/series/multi-agent-one-repo/">Many agents, one repository</a> 1/6</p>
+      <p>In Claude Code, a main session can hand work to many subagents at once. On October 3, 2026, while growing the puzzle game <a href="https://sugarmount21.com/en/apps/arrow-knots/">Arrow Knots</a> from 300 levels to 1,000, the operator said "use hundreds of agents if you like." The repository logged 59 commits that day, but never more than three code-writing agents ran in parallel. If you are deciding how many agents to start, count the memory one build needs and the devices you can test on before you count agents.</p>
+    </section>
+    <section aria-labelledby="request-vs-run">
+      <h2 id="request-vs-run">Hundreds allowed, three writing code at a time</h2>
+      <p>A minute after the request, the agent started a design Workflow, the Claude Code tool that runs many subagents from one script. It split the problem by topic (difficulty curve, in-game economy, visual design, store copy, localization) and used 24 agents over 52 minutes. Nothing in that phase touched code, so eleven ran in parallel.</p>
+      <p>Three minutes after the merged spec was committed, the implementation Workflow began. Forty-one agents shared implementation, adversarial review, fixes and merges for 5 hours 6 minutes. Peak concurrency was three, in the first stage: engine rules, the level generator, and strings plus build config. Later stages ran two at a time or one alone.</p>
+      <figure class="ax-fig"><img src="https://sugarmount21.com/assets/ax/parallel-agent-workstreams-1-en.webp" width="1200" height="616" alt="Bar chart: peak concurrent agents were 11 for design, 3 for implementation, 3 for E2E fixes and 14 for launch-prep research." loading="lazy"><figcaption>Workflows that changed code never ran more than three agents at once; design and research, which never build, reached 11 to 14.</figcaption></figure>
+      <p>The agent chose three on its own. Before starting, it noted 16 cores and 13 GB of RAM with 4 GB free, so it would run Android builds two or three at a time. A workstream agent's memory check during the run agreed:</p>
+<pre><code>$ free -g
+               total        used        free      shared  buff/cache   available
+Mem:              13           8           2           0           2           4</code></pre>
+    </section>
+    <section aria-labelledby="two-days">
+      <h2 id="two-days">Commits, merges and agents on October 3 and 4</h2>
+      <p>Three sessions worked in this repository over those two days. The Agent and Workflow columns count calls those sessions made directly; the last column counts agents launched inside each Workflow, with the peak running at once.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">Date</th><th scope="col">Commits</th><th scope="col">Merges</th><th scope="col">Agent calls</th><th scope="col">Workflows</th><th scope="col">Agents inside Workflows (peak)</th></tr></thead>
+          <tbody>
+            <tr><td>Oct 3</td><td>59</td><td>11</td><td>11</td><td>2</td><td>design 24 (11), implementation 41 (3)</td></tr>
+            <tr><td>Oct 4</td><td>52</td><td>6</td><td>14</td><td>3</td><td>E2E fixes 10 (3), launch-prep research 150 (14)</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>The research figure of 150 counts log files, so retries are included. Across this repository's six sessions (September 30 to October 17) the operator asked five times for lots of agents; the main sessions made 53 Agent calls and 10 Workflow runs in total.</p>
+    </section>
+    <aside class="ax-cta ax-cta--inline"><p>Running into the same problem? Email us what you are seeing and we will reply. <a href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20Claude%20Code%20parallel%20agents%3A%2010%20workstreams%2C%203%20at%20a%20time">Email us</a></p></aside>
+    <section aria-labelledby="bottlenecks">
+      <h2 id="bottlenecks">RAM, two phones and a file-owner table set the pace</h2>
+      <p>Build memory was the first wall. The implementation notes capped Gradle at four workers (<code>--max-workers=4</code>) and allowed one Gradle build at a time per workspace. Every workstream had to pass unit tests and a debug build before each commit, so parallel workstreams meant parallel builds. Research and design Workflows never build; the six that ran here reached 11 to 14 agents at once.</p>
+      <p>The test phones were a Galaxy S21 and an S20, shared by five sessions, including ones from another app repository. So the notes said: no workstream touches a device; E2E happens later, on the S21 only. Over the two days the sessions in this repository received 148 messages from other sessions, and 114 mentioned one of the two phones, mostly turn-taking like "I need it for ten minutes."</p>
+      <p>Files had owners too. The spec's workstream table had an "exclusive files" column, so the camera workstream edited only its three camera files. Each workstream committed in its own git worktree (an extra checkout of the same repository in a separate folder), and only one integration agent merged into the integration branch. Where shared files still collided is covered in <a href="https://sugarmount21.com/en/ax/file-owner-table/">several AI agents in one repository: the file owner table</a>.</p>
+    </section>
+    <section aria-labelledby="ai-errors">
+      <h2 id="ai-errors">"No failures," then a crash on first launch</h2>
+      <p>At 10:27 pm the implementation Workflow reported "all 41 complete, no failures." The final merge agent had passed every JVM test and a debug build. A minute later the app was installed on the S21 and crashed on launch. Android's build tools strip a trailing .gz from asset names, so the level file the code looked for was not in the APK. The fix at 10:31 pm shipped the level files uncompressed and added a regression test that fails on any asset name ending in .gz.</p>
+      <p>The detailed 33-item E2E took the S21 for 65 minutes after midnight: 31 passed, one failed (stutter when panning a large board) and one could not be checked on a debug build. The Workflow that fixed the ten bugs and design issues it found also ran three agents at a time.</p>
+      <p>What the agents got wrong was the meaning of "done." Keeping them off the devices was right, but it meant 41 "done" reports only covered JVM tests and compilation, and every device-only defect piled up at the end. What caught it was one phrase in the operator's first request: "install it on the S21 and run E2E too." Later that night the operator freed the S20 as well, and a release-build random-input run (3,000 events, three times) ran alongside the fixes with zero crashes.</p>
+      <p>Before deciding how many agents to start, count how many builds and how many devices you can run at the same time.</p>
+    </section>
+    <section aria-labelledby="how-to">
+      <h2 id="how-to">Before you pick a number of agents</h2>
+      <ol>
+        <li>Check free memory and decide how many builds can run together. Here it was three, with 4 GB free of 13 GB. That is the cap for agents that change code.</li>
+        <li>Count research and design work separately. Without builds, 11 to 14 ran at once.</li>
+        <li>Keep real devices out of the workstreams and agree on who uses which phone when.</li>
+        <li>Give each workstream a list of files it owns, and let a single integration agent do every merge.</li>
+        <li>Define "done" as a release build running on a real device. Passing tests did not catch this crash.</li>
+      </ol>
+    </section>
+    <section aria-labelledby="next">
+      <h2 id="next">Next experiments</h2>
+      <ul>
+        <li>Does a fourth agent fit? This time free memory was only sampled a few times; next time it gets logged every minute to show whether three was a safe margin or waste.</li>
+        <li>A device lock instead of messages. Replace the 114 phone messages with one lock file (who, until when) and measure how much waiting it saves.</li>
+        <li>Why 14? All five research Workflows stopped at exactly 14 concurrent agents. Whether that is a tool setting is not checked yet.</li>
+      </ul>
+    </section>
+    <aside class="ax-cta" aria-labelledby="ax-cta-h"><p class="ax-cta-title" id="ax-cta-h">Questions, consulting or collaboration</p><p>Email us with a question about this note, consulting on app development or on adopting AI agents such as Claude Code, or a collaboration idea.</p><p><a class="button" href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20Claude%20Code%20parallel%20agents%3A%2010%20workstreams%2C%203%20at%20a%20time">Email us</a> <span class="muted">sugarmount21@gmail.com</span> · <a href="https://sugarmount21.com/en/ax/rss.xml">Subscribe via RSS</a></p></aside>
+    <nav class="box ax-series-box" aria-label="Series contents"><p><strong><a href="https://sugarmount21.com/en/ax/series/multi-agent-one-repo/">Many agents, one repository: all 6 parts</a></strong></p><ol><li value="2"><a href="https://sugarmount21.com/en/ax/subagent-brief-rules/">Claude Code subagent prompts: rules after 5 cut-off agents</a></li></ol></nav>
+    <section aria-labelledby="faq">
+      <h2 id="faq">FAQ</h2>
+      <div class="faq">
+        <details><summary>How many Claude Code subagents can run in parallel?</summary><div><p>In these logs, research Workflows that never build reached 14 at once. Implementation agents that run Gradle builds were capped at three to fit 4 GB of free RAM.</p></div></details>
+        <details><summary>Does giving each agent its own git worktree remove conflicts?</summary><div><p>It reduces git conflicts, but the fight over devices and memory stays. Here an exclusive-files table and a single merging agent handled git, and the two phones were scheduled through messages between sessions.</p></div></details>
+        <details><summary>How were ten workstreams merged in one day?</summary><div><p>Stages followed the dependency order. After each stage the integration agent merged the branches one by one, then ran unit tests and a debug build. That produced 11 merge commits in 3 hours 37 minutes on the evening of October 3.</p></div></details>
+      </div>
+    </section>
+    <p class="note">Numbers come from the game repository's git history, its spec and implementation notes, and a script over the Claude Code session logs. Times are Korea time; checked on October 21, 2026.</p>
+    <p class="muted">This note is written from values SugarMount measured itself; an AI coding agent was used to draft it.</p>
+    <section aria-labelledby="ax-related-heading">
+      <h2 id="ax-related-heading">More AX notes</h2>
+      <ul>
+        <li><a href="https://sugarmount21.com/en/ax/market-check-before-app/">We built three photo apps before checking the market: this year&#x27;s new apps had a median of 1,166 installs</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/subscription-details-94-percent/">A month of &#x27;temporary error&#x27;: our subscription details screen never waited for products, and 1 of 16 users started checkout</a></li>
+      </ul>
+      <p><a href="https://sugarmount21.com/en/ax/">All AX notes</a></p>
     </section>]]></description>
     <pubDate>Wed, 21 Oct 2026 09:00:00 +0900</pubDate>
   </item>
@@ -6701,337 +7019,6 @@ done</code></pre>
       <ul>
         <li><a href="https://sugarmount21.com/en/ax/llm-explain-cost-limits/">The first LLM feature in a spell-check app: cost, model evaluation and daily caps for &quot;Why is this wrong?&quot;</a></li>
         <li><a href="https://sugarmount21.com/en/ax/windows-harness-claude-code-install/">Install Claude Code on Windows: Git to first run</a></li>
-      </ul>
-      <p><a href="https://sugarmount21.com/en/ax/">All AX notes</a></p>
-    </section>]]></description>
-    <pubDate>Sun, 18 Oct 2026 09:00:00 +0900</pubDate>
-  </item>
-  <item>
-    <title>How to write AGENTS.md for an AI coding agent – SugarMount</title>
-    <link>https://sugarmount21.com/en/ax/agents-md/</link>
-    <guid isPermaLink="true">https://sugarmount21.com/en/ax/agents-md/</guid>
-    <description><![CDATA[<section class="hero">
-    <figure class="ax-cover-art"><img src="https://sugarmount21.com/assets/ax/cover/agents-md-en.webp" width="1200" height="900" alt="" fetchpriority="high" decoding="async"></figure>
-      <span class="eyebrow">AX notes · Measured case</span>
-      <h1>How to write AGENTS.md: only the rules an AI coding agent gets wrong</h1>
-      <p class="lead">AGENTS.md is the instruction file an AI coding agent reads before it starts working in a repository. Write down only what the agent tends to get wrong, with the reason, and turn the important rules into tests.</p>
-    <p class="note ax-series-line"><a href="https://sugarmount21.com/en/ax/series/agent-rules-memory/">Giving an agent rules and limits</a> 1/5</p>
-      <p>If your agent keeps making the same mistake on every new task, the first fix is to write that mistake, with its reason, into the repository's instruction file. SugarMount ships four Android apps from one repository with a 96-line AGENTS.md, and backs the rules that must never break with tests.</p>
-    </section>
-    <section aria-labelledby="what-is-agents-md">
-      <h2 id="what-is-agents-md">What is AGENTS.md?</h2>
-      <p>A Markdown file at the top of the repository. Many AI coding agents read a file by this name as their instructions. Claude Code reads CLAUDE.md, so SugarMount keeps the same content in both files. Unlike a README, its reader is an agent. An agent reads the repository as if for the first time, every time, so even things a person would remember after hearing once need to be written down. How well rules in a personal, global CLAUDE.md held up is counted separately in <a href="https://sugarmount21.com/en/ax/claude-md-rule-incidents/">When Claude breaks a rule written in CLAUDE.md: six incidents and what came back</a>.</p>
-    </section>
-    <section aria-labelledby="what-goes-in">
-      <h2 id="what-goes-in">What goes in?</h2>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th scope="col">Section</th><th scope="col">Contents</th><th scope="col">Why</th></tr></thead>
-          <tbody>
-            <tr><td>What this is</td><td>The apps, where each one stands (public on Play, internal testing), stack and SDK levels</td><td>So the agent never guesses that something "shipped"</td></tr>
-            <tr><td>Layout</td><td>One line per directory: what it owns</td><td>So the same feature is not built twice in different places</td></tr>
-            <tr><td>Build and test</td><td>Commands that can be copied and run as is</td><td>So the agent does not rediscover how to verify</td></tr>
-            <tr><td>Rules that are easy to get wrong</td><td>Twelve of them: the rule, the reason, the scope of any exception</td><td>The heart of the file</td></tr>
-            <tr><td>QA</td><td>Emulator and device test scripts, in order</td><td>So "it builds" is not reported as "done"</td></tr>
-            <tr><td>Adding the next app</td><td>The scaffolding script and what to change by hand afterwards</td><td>So each app does not repeat the same mistakes</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-    <section aria-labelledby="what-stays-out">
-      <h2 id="what-stays-out">What stays out?</h2>
-      <ul>
-        <li><strong>History</strong>: The top of the file says "This file holds current facts only; history goes to CHANGELOG.md." Mix in old versions and the agent reads old rules as current ones.</li>
-        <li><strong>Secrets</strong>: Key files get a location and "never commit"; their contents never appear.</li>
-        <li><strong>General advice</strong>: The agent already knows "keep the code clean". Keep only what is true of this repository.</li>
-      </ul>
-    </section>
-    <aside class="ax-cta ax-cta--inline"><p>Running into the same problem? Email us what you are seeing and we will reply. <a href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20How%20to%20write%20AGENTS.md%3A%20only%20the%20rules%20an%20AI%20coding%20agent%20gets%20wrong">Email us</a></p></aside>
-    <section aria-labelledby="writing-rules">
-      <h2 id="writing-rules">How do you write a rule that is easy to get wrong?</h2>
-      <p>Each rule says what not to do, why, and how far any exception reaches. A few of the actual rules:</p>
-      <ol>
-        <li><strong>Identifiers are per app.</strong> Package name, ad IDs, Firebase project and billing product live only in the app's config file. Reusing code never means reusing IDs.</li>
-        <li><strong>Debug uses ad test IDs only; release must not.</strong> Both directions are checked.</li>
-        <li><strong>No user content in analytics or logs.</strong> Events have no free-form parameters on purpose, and the file says "never add a <code>Map&lt;String, Any&gt;</code> escape hatch".</li>
-        <li><strong>Report what was verified on a device versus only compiled.</strong> Never describe unshipped features as shipped.</li>
-      </ol>
-      <p>Exceptions are written narrowly. The rule "temp files only in the cache" carries the exception "the document viewer (<a href="https://sugarmount21.com/en/apps/doc-viewer/">HWP Viewer SugarDoc</a>) alone keeps a received-documents inbox. Do not fix this back to temp files." Without that sentence, an agent sees the exception as a bug and "fixes" it.</p>
-      <p>Decisions made by the person carry a date (for example "owner decision 2026-10-05"). The current AGENTS.md has six dated decisions. With a date, an agent can tell which side is newer when it conflicts with an older document.</p>
-    </section>
-    <section aria-labelledby="enforce-with-checks">
-      <h2 id="enforce-with-checks">Enforce rules with checks, not prose</h2>
-      <p>Agents mostly follow instructions, but they can lose track in a long task. So the rules that must never be broken become tests or build checks.</p>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th scope="col">Rule</th><th scope="col">What enforces it</th></tr></thead>
-          <tbody>
-            <tr><td>Per-app identifiers; no ad test IDs in release</td><td>A <code>ConfigGateTest</code> in every app; <code>release_gate.sh</code> stops the build on PLACEHOLDER or a test ID</td></tr>
-            <tr><td>No Android dependency in the shared document logic</td><td><code>NoAndroidImportsTest</code></td></tr>
-            <tr><td>Every string in both Korean and English</td><td>Lint's <code>MissingTranslation</code> and <code>ExtraTranslation</code> raised from warnings to errors</td></tr>
-            <tr><td>Full-screen ad spacing and caps</td><td><code>AdPacerTest</code>; new numbers go into the config with a test, never at a call site</td></tr>
-            <tr><td>Privacy policy links must be live</td><td><code>release_gate.sh</code> checks that the policy and support URLs return HTTP 200</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <p class="muted">The URLs in the last row are this site's per-app privacy policies. Move the site, and app releases stop.</p>
-    </section>
-    <section aria-labelledby="keeping-it-current">
-      <h2 id="keeping-it-current">How is it kept up to date?</h2>
-      <p>The file did not start long. The git history shows 60 lines at the first commit on September 20, 85 after the September 23 commit that fixed the first app's release-build crash, and 96 once the document viewer app was added on October 8.</p>
-      <figure class="ax-fig"><img src="https://sugarmount21.com/assets/ax/agents-md-1-en.webp" width="1200" height="680" alt="Bar chart: the app repository's AGENTS.md had 60 lines on Sep 20, 80 on Sep 21, 85 on Sep 23, 90 on Sep 25 and 96 on Oct 8." loading="lazy"><figcaption>AGENTS.md did not start long; it grew a few lines at each mistake and each release.</figcaption></figure>
-      <ol class="steps">
-        <li><strong>Add a line where the mistake happened</strong>: After a release build of the first app, <a href="https://sugarmount21.com/en/apps/image-compress/">Compress Image</a>, crashed on launch, a line was added: "run <code>release_launch.sh</code> before every upload", with the reason (which version crashed, and on what).</li>
-        <li><strong>Change facts in the same commit</strong>: When an app goes public or a version moves, AGENTS.md changes in that same commit. Nearly all 19 revisions sit inside feature or release commits.</li>
-        <li><strong>Move long parts out</strong>: Ad policy, design rules and the document viewer design live in their own documents; AGENTS.md keeps only the paths.</li>
-      </ol>
-    </section>
-    <aside class="ax-cta" aria-labelledby="ax-cta-h"><p class="ax-cta-title" id="ax-cta-h">Questions, consulting or collaboration</p><p>Email us with a question about this note, consulting on app development or on adopting AI agents such as Claude Code, or a collaboration idea.</p><p><a class="button" href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20How%20to%20write%20AGENTS.md%3A%20only%20the%20rules%20an%20AI%20coding%20agent%20gets%20wrong">Email us</a> <span class="muted">sugarmount21@gmail.com</span> · <a href="https://sugarmount21.com/en/ax/rss.xml">Subscribe via RSS</a></p></aside>
-    <nav class="box ax-series-box" aria-label="Series contents"><p><strong><a href="https://sugarmount21.com/en/ax/series/agent-rules-memory/">Giving an agent rules and limits: all 5 parts</a></strong></p><ol><li value="2"><a href="https://sugarmount21.com/en/ax/claude-md-rule-incidents/">When Claude breaks a rule written in CLAUDE.md: six incidents and what came back</a></li></ol></nav>
-    <section aria-labelledby="faq">
-      <h2 id="faq">Frequently asked questions</h2>
-      <div class="faq">
-        <details><summary>How is AGENTS.md different from CLAUDE.md?</summary><div><p>Only in which tool reads it. Claude Code reads CLAUDE.md; many other agents read AGENTS.md. If the two drift apart, each agent follows different rules, so SugarMount keeps them identical.</p></div></details>
-        <details><summary>How long should it be?</summary><div><p>There is no fixed length. The repository that ships SugarMount's four apps uses 96 lines. The longer it gets, the easier it is for an agent to miss an important rule, so move details into other documents and keep the paths.</p></div></details>
-        <details><summary>Can I just use a template?</summary><div><p>Use a template for structure only, and record what actually went wrong in your repository. Start short and add a line each time the agent makes a mistake.</p></div></details>
-      </div>
-    </section>
-    <p class="note">Examples and line counts come from the AGENTS.md in SugarMount's app repository and its git history, as of October 18, 2026.</p>
-    <p class="muted">This note is written from values SugarMount measured itself; an AI coding agent was used to draft it.</p>
-    <section aria-labelledby="ax-related-heading">
-      <h2 id="ax-related-heading">More AX notes</h2>
-      <ul>
-        <li><a href="https://sugarmount21.com/en/ax/subscription-details-94-percent/">A month of &#x27;temporary error&#x27;: our subscription details screen never waited for products, and 1 of 16 users started checkout</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/market-check-before-app/">We built three photo apps before checking the market: this year&#x27;s new apps had a median of 1,166 installs</a></li>
-      </ul>
-      <p><a href="https://sugarmount21.com/en/ax/">All AX notes</a></p>
-    </section>]]></description>
-    <pubDate>Sun, 18 Oct 2026 09:00:00 +0900</pubDate>
-  </item>
-  <item>
-    <title>AX notes: solo Android app problems, solved – SugarMount</title>
-    <link>https://sugarmount21.com/en/ax/</link>
-    <guid isPermaLink="true">https://sugarmount21.com/en/ax/</guid>
-    <description><![CDATA[<section class="hero">
-      <span class="eyebrow">AX · AI transformation</span>
-      <h1>AX notes</h1>
-      <p class="lead">Problems we hit while building Android apps and games with Claude Code and shipping them on Google Play, how we actually fixed them, and the numbers we measured along the way.</p>
-      <p>One developer builds several apps and this site with Claude Code and writes down what happened. Every number has a source and a date, and failures are written up too.</p>
-      <p>Questions about a note, consulting on app development or on adopting AI agents such as Claude Code, and collaboration ideas: email <a href="mailto:sugarmount21@gmail.com">sugarmount21@gmail.com</a>. New notes arrive in the <a href="https://sugarmount21.com/en/ax/rss.xml">AX notes RSS feed</a>.</p>
-      <nav aria-label="Topics">
-      <ul class="chips ax-chips"><li><a href="https://sugarmount21.com/en/ax/topic/workflow/">Working with agents <span class="n">27</span></a></li><li><a href="https://sugarmount21.com/en/ax/topic/quality/">Testing and release <span class="n">17</span></a></li><li><a href="https://sugarmount21.com/en/ax/topic/android/">Android development <span class="n">23</span></a></li><li><a href="https://sugarmount21.com/en/ax/topic/games/">Game development <span class="n">7</span></a></li><li><a href="https://sugarmount21.com/en/ax/topic/store/">Play Store and monetization <span class="n">14</span></a></li><li><a href="https://sugarmount21.com/en/ax/topic/web/">Website and search <span class="n">9</span></a></li><li><a href="https://sugarmount21.com/en/ax/topic/retro/">Retrospectives and numbers <span class="n">6</span></a></li></ul>
-      </nav>
-    </section>
-    <section id="problems" aria-labelledby="problems-h">
-      <h2 id="problems-h">Find by problem</h2>
-      <p>Problems we actually hit while building Android apps and games and shipping them on Google Play. Each note has the cause, the fix and the numbers we measured.</p>
-      <h3 id="ax-g-release">When the app crashes before release or Play blocks it</h3>
-      <ul>
-        <li><a href="https://sugarmount21.com/en/ax/release-gate/">R8 crashes that only show up in release builds</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/fresh-install-monkey-test/">A fresh-install monkey test for first-tap crashes</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/android7-java-time-crash/">A java.time crash only on Android 7</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/ndk-16kb-page-blue-tint/">16 KB page size and the NDK linker flag</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/r8-dex-optimization-keep-rule/">Finding the cause of the DEX optimization warning</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/play-staged-rollout-completed/">A staged rollout that went out at 100%</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/subscription-details-94-percent/">Fixing a subscription screen stuck on an error</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/result-card-tap-through/">A stress test that found rapid-tap crashes</a></li>
-      </ul>
-      <h3 id="ax-g-hangul">Korean text, documents and images</h3>
-      <ul>
-        <li><a href="https://sugarmount21.com/en/ax/compose-korean-line-break/">Korean line breaks in Jetpack Compose</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/hangul-blank-glyph-cmap/">A font that draws some Hangul as blanks</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/hwp-viewer-rhwp-webview/">Building an Android HWP viewer with rhwp</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/hwp-edit-save-gate/">A verification gate for saving HWP files</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/hwp-hancom-resave-check/">Edited HWP files opened in Hancom apps</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/jpeg-target-size-search/">Fitting a JPEG under a file size limit</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/android-assets-gz-suffix/">Pre-gzipped assets and a FileNotFoundException</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/string-version-compare/">Version strings that froze Remote Config updates</a></li>
-      </ul>
-      <h3 id="ax-g-money">Ads, revenue and the market</h3>
-      <ul>
-        <li><a href="https://sugarmount21.com/en/ax/interstitial-frequency-timeline/">Setting interstitial ad frequency</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/market-check-before-app/">Checking competitor installs before building</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/llm-explain-cost-limits/">Cost and daily caps for an LLM feature</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/adsense-low-value-replicated-content/">Diagnosing an AdSense low value rejection</a></li>
-      </ul>
-      <h3 id="ax-g-claude">Building apps with Claude Code</h3>
-      <ul>
-        <li><a href="https://sugarmount21.com/en/ax/20-days-4-apps/">Four apps in 20 days with Claude Code</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/windows-harness-claude-code-install/">Installing Claude Code on Windows</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/wsl-to-windows-claude-code/">Claude Code on WSL vs native Windows</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/agents-md/">How to write AGENTS.md</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/subagent-brief-rules/">Prompt rules for subagents</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/compaction-summary-memory/">What survives auto-compaction</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/agent-permission-table/">A permission table for a scheduled agent</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/secrets-three-layers/">Keeping secrets away from an agent</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/integration-review-defects/">An integration review after merging branches</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/three-designs-three-judges/">Three designs scored by three judges</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/realism-score-not-3d/">Checking an agent's done report</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/co-authored-by-trailer-audit/">Auditing Co-Authored-By trailers</a></li>
-      </ul>
-      <h3 id="ax-g-site">App sites and search</h3>
-      <ul>
-        <li><a href="https://sugarmount21.com/en/ax/crawled-currently-not-indexed/">'Crawled - currently not indexed' after a core update</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/gsc-sitemap-couldnt-fetch/">Search Console sitemaps that could not be fetched</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/sitemap-lastmod-content-hash/">Sitemap lastmod from a content hash</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/static-site-check-gate/">One check for a static site many agents edit</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/build-measures-contrast/">Computing 4.5:1 contrast in the build</a></li>
-      </ul>
-    </section>
-    <section aria-labelledby="notes">
-      <h2 id="notes">Latest notes <span class="muted">103 notes</span></h2>
-      <ul class="ax-board">
-        <li><a class="ax-row-title" href="https://sugarmount21.com/en/ax/adsense-low-value-replicated-content/">AdSense rejected for low value, replicated content</a><p class="ax-row-meta"><a class="ax-tag" href="https://sugarmount21.com/en/ax/topic/web/">Website and search</a> <span aria-hidden="true">·</span> <span>Measured case</span> <span aria-hidden="true">·</span> <time datetime="2026-11-28">November 28, 2026</time></p><p class="ax-row-desc">AdSense turned our site down for low value and replicated content.</p></li>
-        <li><a class="ax-row-title" href="https://sugarmount21.com/en/ax/crawled-currently-not-indexed/">Crawled - currently not indexed: a core update log</a><p class="ax-row-meta"><a class="ax-tag" href="https://sugarmount21.com/en/ax/topic/web/">Website and search</a> <span aria-hidden="true">·</span> <span>Incident</span> <span aria-hidden="true">·</span> <time datetime="2026-11-28">November 28, 2026</time></p><p class="ax-row-desc">Google&#x27;s November 2026 core update cut our indexed pages from 241 to 54 in three days.</p></li>
-        <li><a class="ax-row-title" href="https://sugarmount21.com/en/ax/self-graded-shorts-mismatch/">Claude Code self-graded a wrong-screen short 9/10</a><p class="ax-row-meta"><a class="ax-tag" href="https://sugarmount21.com/en/ax/topic/quality/">Testing and release</a> <span aria-hidden="true">·</span> <span>Incident</span> <span aria-hidden="true">·</span> <time datetime="2026-11-23">November 23, 2026</time></p><p class="ax-row-desc">A Claude Code session graded its own promo short 9/10, and it went live showing the wrong app screen.</p></li>
-        <li><a class="ax-row-title" href="https://sugarmount21.com/en/ax/ga4-numeric-param-not-set/">GA4 custom dimension (not set) for numeric params</a><p class="ax-row-meta"><a class="ax-tag" href="https://sugarmount21.com/en/ax/topic/android/">Android development</a> <span aria-hidden="true">·</span> <span>Measurement</span> <span aria-hidden="true">·</span> <time datetime="2026-11-22">November 22, 2026</time></p><p class="ax-row-desc">A registered GA4 custom dimension read (not set) for five weeks because the Android app sent the level as a number.</p></li>
-        <li><a class="ax-row-title" href="https://sugarmount21.com/en/ax/windows-crlf-byte-checks/">Claude Code on Windows: CRLF broke four checks</a><p class="ax-row-meta"><a class="ax-tag" href="https://sugarmount21.com/en/ax/topic/workflow/">Working with agents</a> <span aria-hidden="true">·</span> <span>Incident</span> <span aria-hidden="true">·</span> <time datetime="2026-11-22">November 22, 2026</time></p><p class="ax-row-desc">With core.autocrlf=true, Windows checkouts put a CR on each text line, breaking 16 pinned assets, a CSS budget and two regex tests.</p></li>
-        <li><a class="ax-row-title" href="https://sugarmount21.com/en/ax/ads-payback-mixed-sources/">Claude Code data analysis: a 130% payback was 76%</a><p class="ax-row-meta"><a class="ax-tag" href="https://sugarmount21.com/en/ax/topic/quality/">Testing and release</a> <span aria-hidden="true">·</span> <span>Incident</span> <span aria-hidden="true">·</span> <time datetime="2026-11-21">November 21, 2026</time></p><p class="ax-row-desc">Claude Code divided GA4 ad revenue by a Google Ads cost per install, got a 130% payback and advised a budget raise. Kept to one source, it was 76%.</p></li>
-        <li><a class="ax-row-title" href="https://sugarmount21.com/en/ax/scheduled-run-leftover-state/">Claude Code scheduled runs: state left behind</a><p class="ax-row-meta"><a class="ax-tag" href="https://sugarmount21.com/en/ax/topic/workflow/">Working with agents</a> <span aria-hidden="true">·</span> <span>Incident</span> <span aria-hidden="true">·</span> <time datetime="2026-11-21">November 21, 2026</time></p><p class="ax-row-desc">Two Claude Code scheduled run stalls, from runs that exited 0: subagent leftovers stopped one app, and a dropped browser left four social runs with zero posts.</p></li>
-        <li><a class="ax-row-title" href="https://sugarmount21.com/en/ax/e2e-agent-real-ad-click/">Claude Code tapped a real AdMob ad during E2E</a><p class="ax-row-meta"><a class="ax-tag" href="https://sugarmount21.com/en/ax/topic/android/">Android development</a> <span aria-hidden="true">·</span> <span>Incident</span> <span aria-hidden="true">·</span> <time datetime="2026-11-19">November 19, 2026</time></p><p class="ax-row-desc">A Claude Code agent tapped a live AdMob ad once during device E2E: test devices were set for debug builds only, and the tap guard read only the package name.</p></li>
-        <li><a class="ax-row-title" href="https://sugarmount21.com/en/ax/play-iap-price-vat/">Play Console in-app price VAT: 7,500 became 8,000</a><p class="ax-row-meta"><a class="ax-tag" href="https://sugarmount21.com/en/ax/topic/store/">Play Store and monetization</a> <span aria-hidden="true">·</span> <span>Short note</span> <span aria-hidden="true">·</span> <time datetime="2026-11-19">November 19, 2026</time></p><p class="ax-row-desc">Play Console takes the Korea price for an in-app product before VAT.</p></li>
-        <li><a class="ax-row-title" href="https://sugarmount21.com/en/ax/ads-free-release-gate/">Claude Code Android: a build gate for zero ads</a><p class="ax-row-meta"><a class="ax-tag" href="https://sugarmount21.com/en/ax/topic/store/">Play Store and monetization</a> <span aria-hidden="true">·</span> <span>How-to</span> <span aria-hidden="true">·</span> <time datetime="2026-11-18">November 18, 2026</time></p><p class="ax-row-desc">Claude Code built a release gate for an Android app with no ads.</p></li>
-        <li><a class="ax-row-title" href="https://sugarmount21.com/en/ax/claude-chrome-google-ads-campaigns/">Claude in Chrome set up 4 Google Ads campaigns</a><p class="ax-row-meta"><a class="ax-tag" href="https://sugarmount21.com/en/ax/topic/workflow/">Working with agents</a> <span aria-hidden="true">·</span> <span>Measurement</span> <span aria-hidden="true">·</span> <time datetime="2026-11-18">November 18, 2026</time></p><p class="ax-row-desc">Two Claude in Chrome sessions built four Google Ads campaigns in 1,436 tool calls.</p></li>
-        <li><a class="ax-row-title" href="https://sugarmount21.com/en/ax/number-one-app-agent-instruction/">Claude Code agents told to build a No. 1 app</a><p class="ax-row-meta"><a class="ax-tag" href="https://sugarmount21.com/en/ax/topic/workflow/">Working with agents</a> <span aria-hidden="true">·</span> <span>Retrospective</span> <span aria-hidden="true">·</span> <time datetime="2026-11-18">November 18, 2026</time></p><p class="ax-row-desc">16th for its main keyword two weeks on. Told to make an app No.</p></li>
-        <li><a class="ax-row-title" href="https://sugarmount21.com/en/ax/local-e2e-harness-three-rounds/">Claude Code real-device E2E: 31 fixes in 3 rounds</a><p class="ax-row-meta"><a class="ax-tag" href="https://sugarmount21.com/en/ax/topic/quality/">Testing and release</a> <span aria-hidden="true">·</span> <span>How-to</span> <span aria-hidden="true">·</span> <time datetime="2026-11-17">November 17, 2026</time></p><p class="ax-row-desc">A zero-cost local test stack built by Claude Code ran a release APK on a phone and an emulator three times; 31 defects were fixed while unit tests stayed green.</p></li>
-        <li><a class="ax-row-title" href="https://sugarmount21.com/en/ax/naver-speller-highlight-missing/">Claude Code fix: Naver spelling highlights missing</a><p class="ax-row-meta"><a class="ax-tag" href="https://sugarmount21.com/en/ax/topic/android/">Android development</a> <span aria-hidden="true">·</span> <span>Incident</span> <span aria-hidden="true">·</span> <time datetime="2026-11-17">November 17, 2026</time></p><p class="ax-row-desc">A Korean spelling app highlighted 17 of 31 errors Naver found.</p></li>
-        <li><a class="ax-row-title" href="https://sugarmount21.com/en/ax/stale-doc-phantom-session/">Claude Code handoff to a session that had stopped</a><p class="ax-row-meta"><a class="ax-tag" href="https://sugarmount21.com/en/ax/topic/workflow/">Working with agents</a> <span aria-hidden="true">·</span> <span>Short note</span> <span aria-hidden="true">·</span> <time datetime="2026-11-17">November 17, 2026</time></p><p class="ax-row-desc">A Claude Code session tried to hand work to the &quot;dev session&quot; in its docs, but it had stopped 25 hours earlier.</p></li>
-        <li><a class="ax-row-title" href="https://sugarmount21.com/en/ax/adversarial-review-other-paths/">Claude Code re-review: the bug survived via HTTP</a><p class="ax-row-meta"><a class="ax-tag" href="https://sugarmount21.com/en/ax/topic/quality/">Testing and release</a> <span aria-hidden="true">·</span> <span>Retrospective</span> <span aria-hidden="true">·</span> <time datetime="2026-11-16">November 16, 2026</time></p><p class="ax-row-desc">Re-reviewing Claude Code fixes in a P2P chat app showed the first fix created a permanent lobby lock, and the lock, closed on WebSocket, still worked over HTTP.</p></li>
-        <li><a class="ax-row-title" href="https://sugarmount21.com/en/ax/daum-speller-js-redirect-200-empty/">Daum spell check failed: OkHttp and a JS redirect</a><p class="ax-row-meta"><a class="ax-tag" href="https://sugarmount21.com/en/ax/topic/android/">Android development</a> <span aria-hidden="true">·</span> <span>Incident</span> <span aria-hidden="true">·</span> <time datetime="2026-11-15">November 15, 2026</time></p><p class="ax-row-desc">A Korean spelling app&#x27;s Daum checks returned HTTP 200 with an empty body.</p></li>
-        <li><a class="ax-row-title" href="https://sugarmount21.com/en/ax/play-store-title-aso-no-clear-gain/">Play Store title keywords: two weeks, no verdict</a><p class="ax-row-meta"><a class="ax-tag" href="https://sugarmount21.com/en/ax/topic/store/">Play Store and monetization</a> <span aria-hidden="true">·</span> <span>Measurement</span> <span aria-hidden="true">·</span> <time datetime="2026-11-15">November 15, 2026</time></p><p class="ax-row-desc">We put keywords into a Korean HWP viewer&#x27;s Play Store title and tracked ranks for two weeks: no clear gain, with one real user a day and missed runs.</p></li>
-        <li><a class="ax-row-title" href="https://sugarmount21.com/en/ax/flutter-vs-native-solo-dev/">Flutter vs native solo dev: one studio, two picks</a><p class="ax-row-meta"><a class="ax-tag" href="https://sugarmount21.com/en/ax/topic/retro/">Retrospectives and numbers</a> <span aria-hidden="true">·</span> <span>Retrospective</span> <span aria-hidden="true">·</span> <time datetime="2026-11-14">November 14, 2026</time></p><p class="ax-row-desc">One solo studio picked Kotlin native for its utility apps and Flutter for a family app, 15 days apart.</p></li>
-        <li><a class="ax-row-title" href="https://sugarmount21.com/en/ax/game-ad-creatives-from-play-recordings/">App campaign ad assets from gameplay recordings</a><p class="ax-row-meta"><a class="ax-tag" href="https://sugarmount21.com/en/ax/topic/store/">Play Store and monetization</a> <span aria-hidden="true">·</span> <span>How-to</span> <span aria-hidden="true">·</span> <time datetime="2026-11-13">November 13, 2026</time> <span aria-hidden="true">·</span> <span class="ax-tag ax-tag-series" title="Ads and metrics for two puzzle games">Series 3/4</span></p><p class="ax-row-desc">Screen recording added to our store-screenshot code produced 24 images and 6 videos for a Google Ads app campaign; a second cut needed only a new JSON spec.</p></li>
-      </ul>
-      <nav class="ax-pager" aria-label="Pages"><a aria-current="page" href="https://sugarmount21.com/en/ax/">1</a><a href="https://sugarmount21.com/en/ax/page/2/">2</a><a href="https://sugarmount21.com/en/ax/page/3/">3</a><a href="https://sugarmount21.com/en/ax/page/4/">4</a><a href="https://sugarmount21.com/en/ax/page/5/">5</a><a href="https://sugarmount21.com/en/ax/page/6/">6</a><a href="https://sugarmount21.com/en/ax/page/2/" rel="next">Older →</a></nav>
-    </section>
-    <section id="series" aria-labelledby="series-h">
-      <h2 id="series-h">Read a series</h2>
-      <p>Notes about the same incident or project, grouped in reading order.</p>
-      <ul class="ax-series-grid">
-        <li class="ax-series-card"><a class="ax-row-title" href="https://sugarmount21.com/en/ax/series/windows-harness/">Windows harness series</a><p class="ax-row-desc">Set up a harness that runs Claude Code every day on one Windows PC, one step per part, from installing the tools to scheduled runs and reports.</p><p class="ax-row-meta"><span>11 parts</span> <span aria-hidden="true">·</span> <time datetime="2026-11-12">November 12, 2026</time></p></li>
-        <li class="ax-series-card"><a class="ax-row-title" href="https://sugarmount21.com/en/ax/series/sugardoc-build/">Building the SugarDoc HWP viewer</a><p class="ax-row-desc">One document viewer from design review to rendering engine, incoming files, PDF, edit-and-save, Hancom compatibility and malicious-file tests, in the order it was built.</p><p class="ax-row-meta"><span>8 parts</span> <span aria-hidden="true">·</span> <time datetime="2026-11-10">November 10, 2026</time></p></li>
-        <li class="ax-series-card"><a class="ax-row-title" href="https://sugarmount21.com/en/ax/series/green-but-broken/">When green does not mean tested</a><p class="ax-row-desc">Six cases where an agent&#x27;s &#x27;tests pass&#x27; or a green CI checked nothing real, and how to test the tests themselves.</p><p class="ax-row-meta"><span>6 parts</span> <span aria-hidden="true">·</span> <time datetime="2026-11-12">November 12, 2026</time></p></li>
-        <li class="ax-series-card"><a class="ax-row-title" href="https://sugarmount21.com/en/ax/series/r8-release-only/">Release-only bugs from R8</a><p class="ax-row-desc">Crashes, empty values, leftover strings and a stuck optimization metric that appeared only in R8-shrunk release builds, never in debug.</p><p class="ax-row-meta"><span>4 parts</span> <span aria-hidden="true">·</span> <time datetime="2026-11-07">November 7, 2026</time></p></li>
-        <li class="ax-series-card"><a class="ax-row-title" href="https://sugarmount21.com/en/ax/series/puzzle-difficulty-simulation/">Tuning puzzle difficulty by simulation</a><p class="ax-row-desc">Bots, a reverse-construction generator and player models used to find an unlosable game, target times, first-chapter walls and a mini-game bottleneck.</p><p class="ax-row-meta"><span>5 parts</span> <span aria-hidden="true">·</span> <time datetime="2026-11-11">November 11, 2026</time></p></li>
-        <li class="ax-series-card"><a class="ax-row-title" href="https://sugarmount21.com/en/ax/series/puzzle-game-marketing/">Ads and metrics for two puzzle games</a><p class="ax-row-desc">Counting installs correctly, interstitial frequency, ad creatives and app-campaign break-even, following the money for two puzzle games.</p><p class="ax-row-meta"><span>4 parts</span> <span aria-hidden="true">·</span> <time datetime="2026-11-13">November 13, 2026</time></p></li>
-        <li class="ax-series-card"><a class="ax-row-title" href="https://sugarmount21.com/en/ax/series/sugarspeller-maintenance/">Reworking a long-running spelling app</a><p class="ax-row-desc">Revisiting a long-running Korean spelling app with an agent: commit history, retention, the subscription funnel, update and rollout incidents, a removed feature and quiz reach.</p><p class="ax-row-meta"><span>8 parts</span> <span aria-hidden="true">·</span> <time datetime="2026-11-09">November 9, 2026</time></p></li>
-        <li class="ax-series-card"><a class="ax-row-title" href="https://sugarmount21.com/en/ax/series/llm-in-apps/">Adding an LLM to an app</a><p class="ax-row-desc">Model choice and call limits, prompt injection in a shared cache, a hard cap on test spend and disclosing where AI processing happens.</p><p class="ax-row-meta"><span>4 parts</span> <span aria-hidden="true">·</span> <time datetime="2026-11-11">November 11, 2026</time></p></li>
-        <li class="ax-series-card"><a class="ax-row-title" href="https://sugarmount21.com/en/ax/series/multi-agent-one-repo/">Many agents, one repository</a><p class="ax-row-desc">How many agents really ran at once, subagent briefs, file owners, a pre-commit gate, post-merge review and refutation review: where parallel work collided.</p><p class="ax-row-meta"><span>6 parts</span> <span aria-hidden="true">·</span> <time datetime="2026-11-02">November 2, 2026</time></p></li>
-        <li class="ax-series-card"><a class="ax-row-title" href="https://sugarmount21.com/en/ax/series/agent-rules-memory/">Giving an agent rules and limits</a><p class="ax-row-desc">Instruction files, rules born from incidents and their repeats, what survives context compaction, a permission table and keeping secrets out of reach.</p><p class="ax-row-meta"><span>5 parts</span> <span aria-hidden="true">·</span> <time datetime="2026-11-09">November 9, 2026</time></p></li>
-        <li class="ax-series-card"><a class="ax-row-title" href="https://sugarmount21.com/en/ax/series/text-contrast/">Measuring text contrast</a><p class="ax-row-desc">From dialog text that vanished, to a checker that reports how much it measured, to a build gate that computes every contrast pair.</p><p class="ax-row-meta"><span>3 parts</span> <span aria-hidden="true">·</span> <time datetime="2026-11-12">November 12, 2026</time></p></li>
-        <li class="ax-series-card"><a class="ax-row-title" href="https://sugarmount21.com/en/ax/series/search-indexing/">Getting this site indexed</a><p class="ax-row-desc">Sitemap lastmod dates, Search Console&#x27;s &#x27;Couldn&#x27;t fetch&#x27;, and structured data after FAQ rich results ended, in that order.</p><p class="ax-row-meta"><span>3 parts</span> <span aria-hidden="true">·</span> <time datetime="2026-11-02">November 2, 2026</time></p></li>
-        <li class="ax-series-card"><a class="ax-row-title" href="https://sugarmount21.com/en/ax/series/photo-apps-first-20-days/">Three photo apps, the first 20 days</a><p class="ax-row-desc">The first 20 days of shipping, then the photo apps&#x27; ad-callback crash, a target-size defect and a market check that came too late.</p><p class="ax-row-meta"><span>4 parts</span> <span aria-hidden="true">·</span> <time datetime="2026-11-10">November 10, 2026</time></p></li>
-      </ul>
-    </section>
-    <section aria-labelledby="find">
-      <h2 id="find">Find a note</h2>
-      <div class="ax-search" role="search"><label for="ax-q">Search AX notes</label><input id="ax-q" type="search" autocomplete="off" placeholder="e.g. tests, R8, release, agents" data-src="https://sugarmount21.com/en/ax/search.json"><p class="muted">Matches titles, summaries, topics and note types.</p><ul id="ax-r" class="ax-results" aria-live="polite" data-none="No notes match. Try another word."></ul></div>
-    </section>
-    <aside class="ax-cta" aria-labelledby="hub-cta-h">
-      <p class="ax-cta-title" id="hub-cta-h">Questions or ideas?</p>
-      <p>Send us where you got stuck applying one of these notes, a question about the numbers, or a topic you would like covered.</p>
-      <p><a class="button" href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20Question">Email us</a> <span class="muted">sugarmount21@gmail.com</span></p>
-    </aside>
-    <p class="meta updated">Last updated <time datetime="2026-11-28">November 28, 2026</time></p>]]></description>
-    <pubDate>Sun, 18 Oct 2026 09:00:00 +0900</pubDate>
-  </item>
-  <item>
-    <title>AI-built Android app release checklist: R8 crash – SugarMount</title>
-    <link>https://sugarmount21.com/en/ax/release-gate/</link>
-    <guid isPermaLink="true">https://sugarmount21.com/en/ax/release-gate/</guid>
-    <description><![CDATA[<section class="hero">
-    <figure class="ax-cover-art"><img src="https://sugarmount21.com/assets/ax/cover/release-gate-en.webp" width="1200" height="900" alt="" fetchpriority="high" decoding="async"></figure>
-      <span class="eyebrow">AX notes · Measured case</span>
-      <h1>AI-built Android app release checklist: R8 and real devices</h1>
-      <p class="lead">On September 23, 2026, our AI-built Android app ran fine in debug but crashed at launch in its release build after R8 removed a constructor. Every upload now passes three checks first.</p>
-    <p class="note ax-series-line"><a href="https://sugarmount21.com/en/ax/series/r8-release-only/">Release-only bugs from R8</a> 1/4</p>
-      <p>An Android app can run fine as a debug build and still crash at launch once R8, the code shrinker, has processed the release build. That happened to SugarMount's first app, <a href="https://sugarmount21.com/en/apps/image-compress/">Compress Image</a>, on September 23, 2026: R8 removed a single constructor, every release build died at startup, and no release build had ever been launched on a device before.</p>
-      <p>Since then each upload goes through three steps: a release gate, a launch check of the minified release build, and on-device end-to-end tests. Below is what each step catches, and a list of checks you can rebuild yourself in the same order.</p>
-    </section>
-    <section aria-labelledby="why-release-crashed">
-      <h2 id="why-release-crashed">Why did it crash when debug was fine?</h2>
-      <p>Debug builds are not shrunk; release builds use R8 to strip code that looks unused. So there are problems that only the release build has, even when every unit test and the debug build pass.</p>
-      <ul>
-        <li><strong>Cause</strong>: The ads SDK pulls in WorkManager 2.7 and Room 2.2.5. Their keep rule keeps <code>RoomDatabase</code> subclasses but not their constructors. R8 full mode, the default in AGP 9, removed the constructor of <code>WorkDatabase_Impl</code>.</li>
-        <li><strong>Symptom</strong>: The app dies right at launch in <code>androidx.startup</code> with "Failed to create an instance of WorkDatabase". The debug build does not reproduce it.</li>
-        <li><strong>Found</strong>: By installing and launching the release APK on a real device (Galaxy S23). Until then no release build had been run on a device.</li>
-        <li><strong>Fix</strong>: One line in the shared ads module's consumer rules. Room 2.3 and later ship this rule themselves.</li>
-      </ul>
-      <figure class="ax-fig"><img src="https://sugarmount21.com/assets/apps/sugarcompress/shot1-en.webp" width="360" height="640" alt="Compress Image home screen with size presets." loading="lazy"><figcaption>The Compress Image home screen (Play Store screenshot). The September 23 release build died during app startup, before this screen appeared.</figcaption></figure>
-      <div class="table-wrap"><table><tbody><tr><td><code>-keep class * extends androidx.room.RoomDatabase { &lt;init&gt;(); }</code></td></tr></tbody></table></div>
-      <p>Sixteen days later, on October 9, the release build of our Flutter family app crashed at launch the same way, through the same old Room that the Next-Gen ads SDK pulls in. Its spike report never mentions this fix. <a href="https://sugarmount21.com/en/ax/flutter-vs-native-solo-dev/">Flutter vs native as a solo developer</a> tells that part.</p>
-    </section>
-    <section aria-labelledby="release-gate">
-      <h2 id="release-gate">Step 1: what does the release gate stop?</h2>
-      <p>One gate script, given the app name, checks the following in order and builds no AAB if any of them fails.</p>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th scope="col">Check</th><th scope="col">Mistake it stops</th></tr></thead>
-          <tbody>
-            <tr><td>Any PLACEHOLDER left in the config file</td><td>Releasing a freshly scaffolded app without its IDs</td></tr>
-            <tr><td>Any AdMob test ID left</td><td>Shipping test ads (zero revenue)</td></tr>
-            <tr><td>Firebase config file present</td><td>A release without analytics and crash reports</td></tr>
-            <tr><td>Privacy policy and support URLs return HTTP 200</td><td>A 404 behind the policy link in Settings or on the store listing (a policy problem)</td></tr>
-            <tr><td>Tests of the gate rules themselves</td><td>A broken check that silently stops nothing</td></tr>
-            <tr><td>Release config check, release unit tests, lint, AAB build</td><td>Config and translation gaps that exist only in the release variant</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <p class="muted"><a href="https://sugarmount21.com/en/apps/doc-viewer/">HWP Viewer SugarDoc</a>, which has no ads, is checked the other way round: the build fails if an ads SDK enters the release dependencies or an advertising ID permission is merged into the manifest.</p>
-    </section>
-    <aside class="ax-cta ax-cta--inline"><p>Running into the same problem? Email us what you are seeing and we will reply. <a href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20AI-built%20Android%20app%20release%20checklist%3A%20R8%20and%20real%20devices">Email us</a></p></aside>
-    <section aria-labelledby="launch-check">
-      <h2 id="launch-check">Step 2: launch the minified release build twice</h2>
-      <p>The launch-check script installs the R8-shrunk release APK, force-stops the app and cold-starts it twice. After each launch it counts <strong>only this package's lines</strong> in the crash log since that moment, and checks that the process is alive.</p>
-      <ul>
-        <li>It never clears logcat, so it works on a phone other people use too; other apps' crashes are not counted.</li>
-        <li>If reading logcat fails, the check fails. It never turns into "no crash".</li>
-        <li>To build your own, cold-start with <code>adb shell am start -W</code>, count this package's crash lines in <code>adb logcat -d -T '&lt;launch time&gt;'</code>, and check the process with <code>adb shell pidof &lt;package&gt;</code>.</li>
-        <li>The rule to run it before every upload is also written in the agent instruction file (<a href="https://sugarmount21.com/en/ax/agents-md/">the AGENTS.md note</a>).</li>
-      </ul>
-    </section>
-    <section aria-labelledby="device-e2e">
-      <h2 id="device-e2e">Step 3: what did on-device end-to-end tests find?</h2>
-      <p>Results for the three photo apps on a Galaxy S21 (Android 15), October 4, 2026, scenario by scenario:</p>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th scope="col">App</th><th scope="col">Passed / failed / skipped</th></tr></thead>
-          <tbody>
-            <tr><td><a href="https://sugarmount21.com/en/apps/image-compress/">Compress Image</a></td><td>24 / 2 / 2</td></tr>
-            <tr><td><a href="https://sugarmount21.com/en/apps/image-flip/">Flip &amp; Rotate Image</a></td><td>25 / 4 / 1</td></tr>
-            <tr><td><a href="https://sugarmount21.com/en/apps/image-convert/">Convert Image</a></td><td>22 / 3 / 2</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <p>No crashes and no damaged originals; the minified release builds of all three launched cleanly both times. But there were nine major defects with five distinct causes. The biggest, shared by all three apps: if the system killed the app mid-job, the progress screen froze at 0 / 0. Neither the emulator nor the unit tests had shown it.</p>
-      <p>These tests ran after the apps had been submitted for production review, which was the wrong order. Now end-to-end tests come before submission; after the fixes, 410 unit tests, lint and all three release gates passed again before release.</p>
-      <figure class="ax-fig"><img src="https://sugarmount21.com/assets/ax/release-gate-1-en.webp" width="1200" height="524" alt="Bar chart: failed scenarios in on-device E2E on a Galaxy S21 on October 4, 2026: Compress Image 2, Flip &amp; Rotate Image 4, Convert Image 3." loading="lazy"><figcaption>All three minified builds launched cleanly, yet every app failed scenarios on a real device.</figcaption></figure>
-    </section>
-    <section aria-labelledby="checks-by-ai">
-      <h2 id="checks-by-ai">When you let AI run the checks</h2>
-      <ul>
-        <li><strong>"It builds" is not "done".</strong> Agents tend to report completion once code compiles. Make them report which device checked what, and what was not checked.</li>
-        <li><strong>Test the test tools.</strong> A script that waits for a screen once exited with success on timeout, so later checks ran on the wrong screen. It now fails on timeout.</li>
-        <li><strong>Verify with a different agent.</strong> In on-device QA, three per-app agents found defects and a fourth reproduced each one with its own screenshots and traced the cause in the code.</li>
-      </ul>
-    </section>
-    <aside class="ax-cta" aria-labelledby="ax-cta-h"><p class="ax-cta-title" id="ax-cta-h">Questions, consulting or collaboration</p><p>Email us with a question about this note, consulting on app development or on adopting AI agents such as Claude Code, or a collaboration idea.</p><p><a class="button" href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20AI-built%20Android%20app%20release%20checklist%3A%20R8%20and%20real%20devices">Email us</a> <span class="muted">sugarmount21@gmail.com</span> · <a href="https://sugarmount21.com/en/ax/rss.xml">Subscribe via RSS</a></p></aside>
-    <nav class="box ax-series-box" aria-label="Series contents"><p><strong><a href="https://sugarmount21.com/en/ax/series/r8-release-only/">Release-only bugs from R8: all 4 parts</a></strong></p><ol><li value="2"><a href="https://sugarmount21.com/en/ax/r8-gson-field-names/">203 unit tests missed a release-only blank result: R8 and Gson field names</a></li></ol></nav>
-    <section aria-labelledby="faq">
-      <h2 id="faq">Frequently asked questions</h2>
-      <div class="faq">
-        <details><summary>Can you catch R8 problems in advance?</summary><div><p>The surest way is to actually launch a build shrunk with the release settings on a device. Debug builds and unit tests never go through shrinking, so they cannot catch a missing keep rule.</p></div></details>
-        <details><summary>Is an emulator enough?</summary><div><p>It was not. State loss after process death, and "keep original name" failing because of the file names the photo picker hands over, showed up only in on-device tests. Use the emulator for quick checks and a real device before release.</p></div></details>
-        <details><summary>Are the gate scripts public?</summary><div><p>The repository is private. The table above lists every check shared by all apps, so you can build the same thing in the same order. The HWP viewer adds checks that compare its document engine files and fonts against pinned sources.</p></div></details>
-      </div>
-    </section>
-    <p class="note">Sources: the code, changelog and on-device QA reports in SugarMount's app repository (as of October 18, 2026).</p>
-    <p class="muted">This note is written from values SugarMount measured itself; an AI coding agent was used to draft it.</p>
-    <section aria-labelledby="ax-related-heading">
-      <h2 id="ax-related-heading">More AX notes</h2>
-      <ul>
-        <li><a href="https://sugarmount21.com/en/ax/interstitial-frequency-timeline/">We set interstitial frequency from device timelines, and tutorials don&#x27;t count</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/string-version-compare/">&quot;6.7&quot; &lt; &quot;6.11&quot; is false: comparing Remote Config versions as strings froze content updates</a></li>
       </ul>
       <p><a href="https://sugarmount21.com/en/ax/">All AX notes</a></p>
     </section>]]></description>
