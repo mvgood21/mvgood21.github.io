@@ -8,6 +8,106 @@
   <atom:link href="https://sugarmount21.com/en/rss.xml" rel="self" type="application/rss+xml"/>
   <lastBuildDate>Fri, 11 Dec 2026 09:00:00 +0900</lastBuildDate>
   <item>
+    <title>AdMob app open ads: requests 2x, impressions flat – SugarMount</title>
+    <link>https://sugarmount21.com/en/ax/app-open-ad-lifecycle/</link>
+    <guid isPermaLink="true">https://sugarmount21.com/en/ax/app-open-ad-lifecycle/</guid>
+    <description><![CDATA[<section class="hero">
+    <figure class="ax-cover-art"><img src="https://sugarmount21.com/assets/ax/cover/app-open-ad-lifecycle-en.webp" width="1200" height="900" alt="" fetchpriority="high" decoding="async"></figure>
+      <span class="eyebrow">AX notes · Incident</span>
+      <h1>AdMob app open ads: requests 2x, impressions flat</h1>
+      <p class="lead">If you preload an AdMob app open ad in Application.onCreate, every process started without a screen also requests one, so requests double while impressions stay where they were.</p>
+      <p>Our Korean spelling app's app open ad (the full-screen ad that appears when you open the app or come back to it) saw its requests double within a few days in mid-September. The number of ads people actually saw barely moved. The update we shipped on September 13 started loading the ad the moment the app process came up, and this app's process comes up even when nobody opens it.</p>
+      <p>The same kind of problem showed up at the moment of showing the ad. On the game side, the ad failed to show after a translucent share sheet and, on a slow phone (a Galaxy S20), ended in a failure code; the spelling app put an app open ad on top of an interstitial that was still up. All three came from deciding "the user is looking at our screen now" from a single lifecycle callback.</p>
+    </section>
+    <section aria-labelledby="what-happened">
+      <h2 id="what-happened">Requests doubled, impressions didn't, for a week</h2>
+      <p>Commit 934b08a in the spelling app (<a href="https://sugarmount21.com/en/apps/sugarspeller/">SugarSpeller: Korean spelling checker for Android</a>), written just after midnight on September 19, opens with the observation: after 1.6.016 spread, requests doubled, impressions didn't follow, and the show rate fell. Show rate is the share of matched requests (requests AdMob returned an ad for) that were actually shown.</p>
+      <figure><img src="https://sugarmount21.com/assets/ax/app-open-ad-lifecycle-shot1-en.webp" width="1200" height="720" alt="Daily app open requests and impressions from the AdMob Network report, with show rate in a separate panel. From Sep 14 requests jump to around 2,600 while impressions stay at 500 to 700; show rate drops from about 50% to under 30% and returns to the 50s in October" loading="lazy"><figcaption>AdMob Network report (partner wins excluded), 2026-08-01 to 12-05. The week requests jumped, the impressions line hardly moved.</figcaption></figure>
+      <p>We pulled the same series again from the AdMob API and averaged it by period. September 21 to October 1 is left out of the table because the fixed version rolling out, a frequency cap test and the Chuseok holiday (Korea's harvest festival, when usage drops) all overlap there.</p>
+      <div class="table-wrap"><table><thead><tr><th>Period</th><th>Requests/day</th><th>Impressions/day</th><th>Show rate</th></tr></thead><tbody><tr><td>Aug 1 to Sep 12 (before 1.6.016)</td><td>1,349</td><td>667</td><td>49.7%</td></tr><tr><td>Sep 14 to Sep 20 (1.6.016 spread)</td><td>2,702</td><td>645</td><td>29.8%</td></tr><tr><td>Oct 2 to Dec 5 (fix spread)</td><td>1,257</td><td>591</td><td>56.3%</td></tr></tbody></table></div>
+      <p>This report only counts ads won by the AdMob Network. Mediation groups (several ad networks bidding for the same slot) went live on September 13, and impressions won by the partner network drop out of this report from then on, which is why impressions in the table even look slightly lower after 1.6.016. The same accounting made the match rate look like it fell from 99% to 86%; the commit wrote it down as a reporting artifact.</p>
+      <p>With the partner's share added, the count changes. On October 2, app open impressions including mediation were 873, of which 122 went to the partner network Liftoff.</p>
+    </section>
+    <section aria-labelledby="first-fix">
+      <h2 id="first-fix">The September 4 fix assumed a started process meant a visit</h2>
+      <p>It started with commit f19d5c1 on September 4, written together with an AI coding agent. It found that on a cold start (opening the app with no process running) the splash screen did "no ad, let the user through, only then start loading." An ad loaded that way expires unseen unless the user comes back within four hours.</p>
+      <p>The evidence was 90 days of request arithmetic. Of 1,469 requests a day, only 734 were reloads after a show, so the commit read the rest as "every session loaded an ad and never showed it."</p>
+      <p>It made three changes: the ad manager stopped being rebuilt (and dropping the ad it held) on every init, loading began as soon as the process started, and the splash waited up to two seconds if the ad was still loading.</p>
+      <p>The second change was the problem. By moving the load into <code>Application.onCreate</code> (the callback that runs once when the app process is created), the change treated "the process started" as "the user opened the app." The September 19 recheck began from the doubled requests in the report, and it also showed the diagnosis had been overstated: the old code was already recovering some cold-start ads on the intro screen, and the real gain was about 19% more impressions per user.</p>
+    </section>
+    <section aria-labelledby="cause">
+      <h2 id="cause">Push messages and background jobs start the process too</h2>
+      <p>The September 19 commit compared the app open flow line by line across versions. Per app launch, old and new code requested and showed ads the same way. The one difference was that 1.6.016 started the request in <code>Application.onCreate</code>. Yet requests per user session (one visit in which someone used the app) went from 2.2 to 5.2. The commit concluded the extra requests came from launches with no user.</p>
+      <p>In this app, the process also starts for incoming push messages (FCM), for jobs scheduled through the WorkManager library, and for Firebase measurement jobs. WorkManager came in with the Moloco mediation SDK and Google Mobile Ads SDK 25.4. Each time the process started without a screen, the app fetched an ad nobody could see, and that ad expired four hours later.</p>
+      <figure class="ax-fig"><img src="https://sugarmount21.com/assets/ax/app-open-ad-lifecycle-1-en.webp" width="1200" height="815" alt="Comparison: on the left, four common ways the process starts (icon tap, push message, WorkManager job, Firebase measurement job), of which only the icon tap has a screen; on the right, the current approach of loading when the first screen is created" loading="lazy"><figcaption>Many paths start the process and the figure shows four common ones; only the icon tap had someone to see the ad.</figcaption></figure>
+      <p>Google's app open ad guide states the expiry plainly: "App open ads will time out after four hours." Its sample creates the manager object in <code>Application.onCreate</code> but does not load an ad there.</p>
+      <p>The fix moved the first load to when the first activity is created (<code>onActivityCreated</code>, once per process), and it shipped in 1.6.019, published on September 20. The first screen follows process start within a few milliseconds, so loading while the splash waits for Remote Config still works. The October 1 review recorded requests falling from 2,600 to 2,800 a day to 700 to 800 and marked the cause as confirmed.</p>
+      <p>Don't load app open ads in <code>Application.onCreate</code>. Starting from a signal that a screen exists (the first activity) costs a few milliseconds.</p>
+    </section>
+    <aside class="ax-cta ax-cta--inline"><p>Running into the same problem? Email us what you are seeing and we will reply. <a href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20AdMob%20app%20open%20ads%3A%20requests%202x%2C%20impressions%20flat">Email us</a></p></aside>
+    <section aria-labelledby="show-timing">
+      <h2 id="show-timing">Show timing in the game and over interstitials</h2>
+      <p>On October 4 the block puzzle game ran 30 end-to-end checks on a real device. The script drove a debug build with Google test ads on a Galaxy S21 through every screen a player sees, and one check failed.</p>
+      <p>The failure was the app open ad. After the share step, the ad did not appear even after more than four minutes away. A translucent share sheet never stops the activity (no onStop), so the "we're in our own flow" flag the app had set was never cleared. Without the share step, the ad showed.</p>
+      <p>Around noon the same day, commit 8a579c5 in the platform module both games share made <code>onResume</code> clear that flag, and the block game picked it up in 067df05. The "translucent own flow" comment above <code>ads.onResume()</code> in the diff below is that spot.</p>
+      <p>In the evening the show call moved. A work session on another puzzle game, Arrow Knots, reproduced on a Galaxy S20 that at <code>onStart</code> a slow phone can still count the app as being in the background. The SDK has already taken the ad by then, and all you get is show failure code 3 (<code>APP_NOT_FOREGROUND</code>). Commit f80a56a made <code>onStart</code> only mark the return and moved the show to <code>onResume</code>:</p>
+      <pre><code>             private var first = true
++            private var returning = false
+             override fun onStart(owner: LifecycleOwner) {
+                 if (first) { first = false; return }
+-                // No app open over a run in progress (PRD v2.1 §11.2): it waits for a calmer return.
+-                ads.onStartShowAppOpen(activity, suppress = midRun)
++                returning = true
+                 billing.refresh()
+             }
+             override fun onStop(owner: LifecycleOwner) = ads.onStop()
+-            // A translucent own flow (share sheet, purchase dialog) never stops the activity: clear it here.
+-            override fun onResume(owner: LifecycleOwner) = ads.onResume()
++            override fun onResume(owner: LifecycleOwner) {
++                // The app open goes up at onResume, not onStart: at onStart a slow phone can still
++                // count the app as background, and the SDK fails the show (code 3) after the ad was
++                // taken (S20, found on Arrow Knots). No app open over a run in progress (PRD §11.2).
++                if (returning) { returning = false; ads.onStartShowAppOpen(activity, suppress = midRun) }
++                // A translucent own flow (share sheet, purchase dialog) never stops the activity: clear it here.
++                ads.onResume()
++            }</code></pre>
+      <p>After the change, the full E2E run on the S21 passed 33 of 33, covering an app open ad after a long return and none during a run in progress.</p>
+      <p>Google's sample shows the ad from <code>ProcessLifecycleOwner</code> in <code>onStart()</code> ("Implement the <code>onStart()</code> to show the app open ad."). On our S20, that moment produced code 3, so this game shows at <code>onResume</code>.</p>
+      <p>The spelling app closed a different gap in 1.6.029 on October 11. If a user left the app with an interstitial still up and came back, an app open ad appeared on top of it, and that was 2.3% of app open impressions. The app now skips the app open ad while the screen is an ad SDK activity or an interstitial is showing. From October 12 to 14, 298 opportunities were skipped this way.</p>
+      <div class="table-wrap"><table><thead><tr><th>Place</th><th>What the app assumed</th><th>What happened</th><th>Change</th></tr></thead><tbody><tr><td>Loading in <code>Application.onCreate</code></td><td>Process started = user arrived</td><td>Push, WorkManager and measurement jobs start it too</td><td>Load on first activity creation (spelling app, 934b08a)</td></tr><tr><td>Showing in <code>onStart</code></td><td>The screen is in front</td><td>On a slow phone the SDK still sees background, code 3</td><td>Show in <code>onResume</code> (game, f80a56a)</td></tr><tr><td>After a translucent share sheet</td><td>onStop clears the flag</td><td>The sheet never stops the activity</td><td>Found in 4fa0dfa; flag cleared in <code>onResume</code> (8a579c5, 067df05)</td></tr><tr><td>Returning over an interstitial</td><td>Our screen is on top</td><td>An ad SDK activity is on top</td><td>Skip while an ad is up (spelling app, 38fc788)</td></tr></tbody></table></div>
+    </section>
+    <section aria-labelledby="frequency-cap">
+      <h2 id="frequency-cap">The frequency cap test run in the same weeks</h2>
+      <p>On the evening of September 20 a frequency cap of one app open ad per user every 10 minutes went on in the AdMob console. How this test ran past its review date is covered in <a href="https://sugarmount21.com/en/ax/ads-payback-mixed-sources/">Claude Code data analysis: a 130% payback was 76%</a>. It was judged on revenue and the app's uninstall rate, and the October 1 review found impressions down 35% with the uninstall rate unchanged. The cap came off in the console that day.</p>
+    </section>
+    <section aria-labelledby="checklist">
+      <h2 id="checklist">Finding screenless requests in the AdMob report</h2>
+      <ol class="steps"><li><p>In AdMob, look at daily app open requests, impressions and show rate by app version. If requests rise while show rate falls, suspect requests made with no screen first.</p></li><li><p>Find where the load starts. If it runs where the process starts (<code>Application.onCreate</code>, a ContentProvider, an App Startup Initializer), move it to first activity creation.</p></li><li><p>Check the merged manifest for components that wake the process: the FCM service, WorkManager, measurement jobs. Some arrive with the ad SDK itself.</p></li><li><p>If you show the ad in <code>onStart</code>, log the error code from the show failure callback. If code 3 shows up, consider moving the show to <code>onResume</code>.</p></li><li><p>Add one E2E check each for returning through a translucent flow (share sheet, purchase dialog) and for leaving and coming back with an interstitial up.</p></li><li><p>If you use mediation, read the mediation report alongside the network report. Partner wins look like failed matches otherwise.</p></li></ol>
+    </section>
+    <section aria-labelledby="limits">
+      <h2 id="limits">What we haven't measured</h2>
+      <p>"Requests doubled because of background starts" was the one explanation left after comparing the code and the merged manifest; we never observed it directly. We did not count how many process starts came from push, WorkManager or measurement jobs. Requests returning to the old level after the fix is what supports it.</p>
+      <p>From September 21 to October 1, the fixed version rolling out (1.6.019, published September 20), the frequency cap and the Chuseok holiday (daily users down 15%) all overlap, so the fix's effect alone can't be separated there. 1.6.019 also dropped the Moloco adapter from the build (1477025), which removed one source of WorkManager starts in the same release, so the drop in requests after October can't be credited to the load move alone either.</p>
+      <p>The case for <code>onResume</code> rests on one device's 33-of-33 E2E run (S21) and one reproduction on the S20. We have not yet counted whether code 3 dropped in production.</p>
+    </section>
+    <p class="note">As of 2026-12-06. AdMob Network report (daily app open requests, impressions and show rate, 2026-08-01 to 12-05), git history of the spelling app and puzzle game repositories (2026-09-04 to 10-11), operations review notes, real-device E2E records, Google AdMob Android app open ads developer guide.</p>
+    <p class="muted">This note is written from values SugarMount measured itself; an AI coding agent was used to draft it.</p>
+    <aside class="ax-cta" aria-labelledby="ax-cta-h"><p class="ax-cta-title" id="ax-cta-h">Questions, consulting or collaboration</p><p>Email us with a question about this note, consulting on app development or on adopting AI agents such as Claude Code, or a collaboration idea.</p><p><a class="button" href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20AdMob%20app%20open%20ads%3A%20requests%202x%2C%20impressions%20flat">Email us</a> <span class="muted">sugarmount21@gmail.com</span> · <a href="https://sugarmount21.com/en/ax/rss.xml">Subscribe via RSS</a></p></aside>
+    <section aria-labelledby="ax-related-heading">
+      <h2 id="ax-related-heading">More AX notes</h2>
+      <ul>
+        <li><a href="https://sugarmount21.com/en/ax/subscription-details-94-percent/">A month of &#x27;temporary error&#x27;: our subscription details screen never waited for products, and 1 of 16 users started checkout</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/interstitial-frequency-timeline/">We set interstitial frequency from device timelines, and tutorials don&#x27;t count</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/play-staged-rollout-completed/">A 20% staged rollout went out at 100%: a completed release in the Play Publisher API cannot go back to staged</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/windows-harness-claude-code-install/">Install Claude Code on Windows: Git to first run</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/market-check-before-app/">We built three photo apps before checking the market: this year&#x27;s new apps had a median of 1,166 installs</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/hwp-hancom-resave-check/">Seven edited HWP files in Hancom&#x27;s Android apps: 7 of 7 opened, and the re-save waited for a human sign-in</a></li>
+      </ul>
+      <p><a href="https://sugarmount21.com/en/ax/topic/store/">All notes on Play Store and monetization</a> · <a href="https://sugarmount21.com/en/ax/">All AX notes</a></p>
+    </section>]]></description>
+    <pubDate>Fri, 11 Dec 2026 09:00:00 +0900</pubDate>
+  </item>
+  <item>
     <title>AdSense rejected for low value, replicated content – SugarMount</title>
     <link>https://sugarmount21.com/en/ax/adsense-low-value-replicated-content/</link>
     <guid isPermaLink="true">https://sugarmount21.com/en/ax/adsense-low-value-replicated-content/</guid>
@@ -1900,7 +2000,7 @@ print("first", shows[:1], "gaps", [b - a for a, b in zip(inter, inter[1:])],
       <h2 id="ax-related-heading">More AX notes</h2>
       <ul>
         <li><a href="https://sugarmount21.com/en/ax/hwpx-octet-stream-intent-filter/">On Android, HWPX can arrive as application/octet-stream: an 18-row intent matrix and the intent filter that fits it</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/integration-review-defects/">Every branch passed its AI review, and the merged code still had 12 defects</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/app-open-ad-lifecycle/">AdMob app open ads: requests 2x, impressions flat</a></li>
       </ul>
       <p><a href="https://sugarmount21.com/en/ax/">All AX notes</a></p>
     </section>]]></description>
@@ -3350,7 +3450,7 @@ tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(":core
         <li><a href="https://sugarmount21.com/en/ax/hwpx-octet-stream-intent-filter/">On Android, HWPX can arrive as application/octet-stream: an 18-row intent matrix and the intent filter that fits it</a></li>
         <li><a href="https://sugarmount21.com/en/ax/ndk-16kb-page-blue-tint/">Android 16 KB page size: add the linker flag before you upgrade the NDK (NDK 27 and 29 tinted our photos blue)</a></li>
         <li><a href="https://sugarmount21.com/en/ax/subscription-details-94-percent/">A month of &#x27;temporary error&#x27;: our subscription details screen never waited for products, and 1 of 16 users started checkout</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/hwp-hancom-resave-check/">Seven edited HWP files in Hancom&#x27;s Android apps: 7 of 7 opened, and the re-save waited for a human sign-in</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/app-open-ad-lifecycle/">AdMob app open ads: requests 2x, impressions flat</a></li>
       </ul>
       <p><a href="https://sugarmount21.com/en/ax/topic/android/">All notes on Android development</a> · <a href="https://sugarmount21.com/en/ax/">All AX notes</a></p>
     </section>]]></description>
@@ -6921,114 +7021,6 @@ done</code></pre>
       <h2 id="app">Get SugarSpeller</h2>
       <p>An Android app that fixes Korean spelling and word spacing in one pass, from pasted text, text shared from another app, or text picked from the selection menu. Free checks take up to 3,000 characters at a time.</p>
       <div class="actions"><a class="button play-badge" href="https://play.google.com/store/apps/details?id=com.sugarmount.sugarspeller&amp;referrer=utm_source%3Dsugarmount21.com%26utm_medium%3Dhowto%26utm_campaign%3Dsugarspeller&amp;hl=en" rel="noopener">Get SugarSpeller on Google Play</a><a class="button button--outline" href="https://sugarmount21.com/en/apps/sugarspeller/">About SugarSpeller</a></div>
-    </section>]]></description>
-    <pubDate>Sun, 18 Oct 2026 09:00:00 +0900</pubDate>
-  </item>
-  <item>
-    <title>Claude Code for Android apps: 4 shipped in 20 days – SugarMount</title>
-    <link>https://sugarmount21.com/en/ax/20-days-4-apps/</link>
-    <guid isPermaLink="true">https://sugarmount21.com/en/ax/20-days-4-apps/</guid>
-    <description><![CDATA[<section class="hero">
-    <figure class="ax-cover-art"><img src="https://sugarmount21.com/assets/ax/cover/20-days-4-apps-en.webp" width="1200" height="900" alt="" fetchpriority="high" decoding="async"></figure>
-      <span class="eyebrow">AX notes · Measured case</span>
-      <h1>Claude Code for Android app development: 4 apps in 20 days</h1>
-      <p class="lead">One developer shipped four Android apps to Google Play in 20 days with Claude Code, which co-wrote 52 of 59 commits. The speed came from one shared app template and scripted release work.</p>
-    <p class="note ax-series-line"><a href="https://sugarmount21.com/en/ax/series/photo-apps-first-20-days/">Three photo apps, the first 20 days</a> 1/4</p>
-      <p>SugarMount is a one-person studio that makes single-purpose apps, such as a photo compressor. From the first commit on September 20, 2026 to October 10, 52 of 59 commits (88%) were made with the AI coding agent Claude Code. The speed came less from the AI typing code fast than from stamping every app out of one template and turning pre-release checks and Play Console work into scripts. The slow part: on-device tests ran late, and nine defects turned up after the apps were already in review.</p>
-      <p class="note">Sources: the app repository's git history, changelog and on-device QA reports, as of October 18, 2026.</p>
-    </section>
-    <section aria-labelledby="timeline">
-      <h2 id="timeline">What happened in those 20 days?</h2>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th scope="col">Date</th><th scope="col">What was done</th></tr></thead>
-          <tbody>
-            <tr><td>09-20</td><td>Repository started. The skeleton of the first app, <a href="https://sugarmount21.com/en/apps/image-compress/">Compress Image</a>, and the shared file, image, ads and analytics modules written in parallel by several agents in separate git worktrees</td></tr>
-            <tr><td>09-21</td><td>First signed AAB (1.0.0). A script that uploads builds and store listings through the Play Developer API</td></tr>
-            <tr><td>09-23</td><td>An R8 problem that crashed the release build right after launch found on a real device (Galaxy S23) and fixed</td></tr>
-            <tr><td>09-24</td><td>The second app, <a href="https://sugarmount21.com/en/apps/image-flip/">Flip &amp; Rotate Image</a>, and the third, <a href="https://sugarmount21.com/en/apps/image-convert/">Convert Image</a>, generated from the scaffolding script and uploaded to the internal test track</td></tr>
-            <tr><td>09-25</td><td>On-device QA of all three apps on a Galaxy S21 by four agents in turn (one per app, then one independent cross-check)</td></tr>
-            <tr><td>10-03</td><td>First app's store page live</td></tr>
-            <tr><td>10-04</td><td>Defects from end-to-end tests on a Galaxy S20 and S21 fixed; all three apps released to production</td></tr>
-            <tr><td>10-10</td><td>Fourth app, <a href="https://sugarmount21.com/en/apps/doc-viewer/">HWP Viewer SugarDoc</a>, store page live</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <p class="muted">41 of the 59 commits (69%) were made between 9 p.m. and 2 a.m.</p>
-      <figure class="ax-fig"><img src="https://sugarmount21.com/assets/ax/20-days-4-apps-1-en.webp" width="1200" height="492" alt="Bar chart: of 59 commits, 52 (88%) are marked as co-authored with the agent and 41 (69%) were made between 9 p.m. and 2 a.m." loading="lazy"><figcaption>52 of the 59 commits in those 20 days were made with the agent, and 41 were made in the evening.</figcaption></figure>
-    </section>
-    <section aria-labelledby="who-did-what">
-      <h2 id="who-did-what">How was the work split between the person and the AI?</h2>
-      <div class="two-col">
-        <div>
-          <h3>AI agent</h3>
-          <ul>
-            <li>Kotlin code and unit tests</li>
-            <li>Build, release and QA scripts</li>
-            <li>Store listing drafts, screenshot capture and framing</li>
-            <li>Emulator and device tests, with written reports</li>
-          </ul>
-        </div>
-        <div>
-          <h3>Person</h3>
-          <ul>
-            <li>Decisions such as ad placement, prices and tone of copy (recorded with a date in the instruction file)</li>
-            <li>Work that only the Play Console can do</li>
-            <li>Connecting real devices and the final check</li>
-            <li>The decision to release to production</li>
-          </ul>
-        </div>
-      </div>
-      <p>The co-author mark means the commit was made together with the agent. It is not a measure of who wrote how many lines.</p>
-    </section>
-    <aside class="ax-cta ax-cta--inline"><p>Running into the same problem? Email us what you are seeing and we will reply. <a href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20Claude%20Code%20for%20Android%20app%20development%3A%204%20apps%20in%2020%20days">Email us</a></p></aside>
-    <section aria-labelledby="four-rules">
-      <h2 id="four-rules">Four rules that made it fast</h2>
-      <ol class="steps">
-        <li><strong>One app at a time, shared code in modules</strong>: File saving, image processing, job state, ads, billing and analytics live in shared modules, not in an app. From the second app on, only the screens and the app's own feature are new.</li>
-        <li><strong>Stamp out the next app with a script</strong>: A scaffolding script copies the first app, changes its name, colour and icon, and blanks every per-app identifier to PLACEHOLDER. Its first real run (09-23) exposed four bugs, which were fixed; the next day the third app was generated without a single change.</li>
-        <li><strong>Let a gate stop easy mistakes</strong>: A release build is not produced while an ad test ID remains or an identifier is empty. Rules do not stop at the instruction file; tests enforce them (<a href="https://sugarmount21.com/en/ax/agents-md/">the AGENTS.md note</a>).</li>
-        <li><strong>Console work through APIs</strong>: AAB uploads, ko and en store listings, 30 screenshots per app, in-app products, Firebase projects and GA4 properties are all created by scripts. What a person does in the console is only what the APIs do not expose.</li>
-      </ol>
-      <figure class="ax-fig"><img src="https://sugarmount21.com/assets/ax/20-days-4-apps-shot-1-en.webp" width="1120" height="640" alt="Google Play screenshots of the first screen of Compress Image, Flip and Rotate Image and Convert Image: title, pick-photos button, quick start and recent settings sit in the same places in all three." loading="lazy"><figcaption>The first screens of the three apps stamped out of one template (Google Play screenshots). The layout is the same; only colour and feature change.</figcaption></figure>
-      <p class="muted">A new app refused API requests until it had been touched in the console first (the first AAB upload, or granting the service account access), and AdMob's app-creation API is limited-access and returned 403. So AdMob apps and ad units are created in the console, and a script reads their IDs into the config file.</p>
-    </section>
-    <section aria-labelledby="what-went-wrong">
-      <h2 id="what-went-wrong">What went wrong?</h2>
-      <ul>
-        <li><strong>Debug was fine, the release build crashed.</strong> The code shrinker R8 removed one constructor, and every release build crashed right at startup. Since then the minified release build is launched twice on a device before every upload (<a href="https://sugarmount21.com/en/ax/release-gate/">the pre-release checks note</a>).</li>
-        <li><strong>On-device tests ran after submitting for review.</strong> End-to-end tests on a Galaxy S21 and S20 on October 4 found nine major defects, five distinct causes. The biggest: if the system killed the app mid-job, the progress screen froze. No crashes and no damaged originals, but the order was backwards. End-to-end tests now come before submission.</li>
-        <li><strong>The test scripts had bugs too.</strong> A script that waits for a screen exited with success (0) on timeout, so later checks kept running on the wrong screen. Tools the AI writes for testing need testing too.</li>
-      </ul>
-    </section>
-    <section aria-labelledby="try-it-yourself">
-      <h2 id="try-it-yourself">If you want to try it</h2>
-      <ol class="steps">
-        <li><strong>Start with the instruction file</strong>: Write down only the rules the agent tends to get wrong, briefly. Keep history elsewhere.</li>
-        <li><strong>Take the first app all the way</strong>: Only after one app reaches a public store page do you see what to automate.</li>
-        <li><strong>Script the pre-release checks</strong>: Make the gate, a release-build launch and an on-device check mandatory before any upload.</li>
-        <li><strong>Record what was and wasn't verified</strong>: In the changelog, write which device checked what, and what was not checked.</li>
-      </ol>
-    </section>
-    <aside class="ax-cta" aria-labelledby="ax-cta-h"><p class="ax-cta-title" id="ax-cta-h">Questions, consulting or collaboration</p><p>Email us with a question about this note, consulting on app development or on adopting AI agents such as Claude Code, or a collaboration idea.</p><p><a class="button" href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20Claude%20Code%20for%20Android%20app%20development%3A%204%20apps%20in%2020%20days">Email us</a> <span class="muted">sugarmount21@gmail.com</span> · <a href="https://sugarmount21.com/en/ax/rss.xml">Subscribe via RSS</a></p></aside>
-    <nav class="box ax-series-box" aria-label="Series contents"><p><strong><a href="https://sugarmount21.com/en/ax/series/photo-apps-first-20-days/">Three photo apps, the first 20 days: all 4 parts</a></strong></p><ol><li value="2"><a href="https://sugarmount21.com/en/ax/gma-next-gen-callback-thread/">GMA Next-Gen called our full-screen ad callback on a background thread: how a photo app crashed after 243 passing unit tests</a></li></ol></nav>
-    <section aria-labelledby="faq">
-      <h2 id="faq">Frequently asked questions</h2>
-      <div class="faq">
-        <details><summary>Did the AI write all the code?</summary><div><p>By commit, 88% carry the AI co-author mark. The person made design decisions, reviewed results, checked on devices and decided on releases. The mark shows collaboration, not a share of lines.</p></div></details>
-        <details><summary>Can one person keep quality up this way?</summary><div><p>Largely, if checks live in scripts and tests rather than in someone's memory. Even so, on-device end-to-end tests found nine major defects.</p></div></details>
-        <details><summary>Four apps in 20 days: are they simple apps?</summary><div><p>Yes, deliberately: each does one thing. Shrinking photos, flipping and rotating, converting formats, viewing Korean documents. The HWP viewer, though, carries a document engine that opens HWP, HWPX and PDF on the device, and it has kept getting updates since.</p></div></details>
-        <details><summary>Which apps are they?</summary><div><p><a href="https://sugarmount21.com/en/apps/image-compress/">Compress Image</a>, <a href="https://sugarmount21.com/en/apps/image-flip/">Flip &amp; Rotate Image</a>, <a href="https://sugarmount21.com/en/apps/image-convert/">Convert Image</a> and <a href="https://sugarmount21.com/en/apps/doc-viewer/">HWP Viewer SugarDoc</a>. All are on Google Play.</p></div></details>
-      </div>
-    </section>
-    <p class="muted">This note is written from values SugarMount measured itself; an AI coding agent was used to draft it.</p>
-    <section aria-labelledby="ax-related-heading">
-      <h2 id="ax-related-heading">More AX notes</h2>
-      <ul>
-        <li><a href="https://sugarmount21.com/en/ax/llm-explain-cost-limits/">The first LLM feature in a spell-check app: cost, model evaluation and daily caps for &quot;Why is this wrong?&quot;</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/windows-harness-claude-code-install/">Install Claude Code on Windows: Git to first run</a></li>
-      </ul>
-      <p><a href="https://sugarmount21.com/en/ax/">All AX notes</a></p>
     </section>]]></description>
     <pubDate>Sun, 18 Oct 2026 09:00:00 +0900</pubDate>
   </item>
