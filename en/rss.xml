@@ -3409,7 +3409,7 @@ tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(":core
       <h2 id="limits">The gate covers one module and one lint check</h2>
       <p>Another shared module would need the same <code>dependsOn</code> line in every app. Because <code>checkOnly</code> turns on NewApi alone, no other lint issue stops the build at this step. The full order of our release checks is in <a href="https://sugarmount21.com/en/ax/release-gate/">AI-built Android app release checklist: R8 and real devices</a>.</p>
       <p>The emulator ran a Google APIs x86_64 image, and the builds checked used test ad IDs.</p>
-      <p>The evidence for the cause is the GA4 events, the call path in the code, and the lint result. The exception name, <code>NoClassDefFoundError</code>, comes from the code comment and the analysis; we did not see it in a local stack trace.</p>
+      <p>The evidence for the cause is the GA4 events, the call path in the code, and the lint result. The exception name, <code>NoClassDefFoundError</code>, comes from the code comment and the analysis; we did not see it in a local stack trace. In December we planted the same kind of call in another module; that stack trace is in the update section below.</p>
       <p>Projects that use desugaring are in a different position: the lint message itself offers "or core library desugaring". In this repository two other files were already written without it, and the code to fix was one line. There is no record of comparing the two approaches.</p>
     </section>
     <section aria-labelledby="how-to">
@@ -3422,11 +3422,29 @@ tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(":core
         <li>For classes that take an injected clock or day function, test the default too: use <code>java.time</code> on the JVM as the expected value and sweep several time zones and daylight saving changes.</li>
         <li>Download the image with <code>sdkmanager "system-images;android-24;google_apis;x86_64"</code>, create an AVD, install the release APK, and run <code>am start -W</code>, <code>logcat -b crash</code> and a three-seed monkey test.</li>
         <li>For any <code>Ljava/time/</code> reference left in the release dex, find the owning class through <code>mapping.txt</code>. Library code that branches on API level can stay.</li>
+        <li><code>kotlin("jvm")</code> modules are outside the lint gate above. Find our own package's synthetic classes with <code>grep -E '^sugar\..*ExternalSyntheticApiModelOutline' mapping.txt</code>, and on API 24 also launch with saved progress (see the update section).</li>
       </ol>
     </section>
-    <section aria-labelledby="next">
-      <h2 id="next">What is left</h2>
-      <p>No phone with a manufacturer's Android 7 build has run the apps yet. There is also no record of starting a pre-fix build on this emulator, so reproducing the crash and its exception name there is the next check. We have not counted affected users and will not put a number here until we have.</p>
+    <section aria-labelledby="update-1213">
+      <h2 id="update-1213">Update (checked Dec 13): java.time in an engine module went past the gate</h2>
+      <p>On December 13 we looked at the game repository again, at its latest commit (December 12). The gate lines are still in both apps' build files, minSdk is still 24, and there is still no desugaring. In code that ships in the apps, <code>java.time</code> appears only in comments; outside them it is used only in tests and an offline PC tool.</p>
+      <p>The gap is in the kind of module. The arrow app carries arrow-engine, core-grid and core-rng; the block app carries block-engine and core-rng. All of them are <code>kotlin("jvm")</code> modules with no Android plugin. The arrow game's date code, <code>Civil</code>, lives in arrow-engine, and the only thing keeping java.time out of it is a comment: "so the app needs no java.time". So in a temporary copy we put <code>java.time.LocalDate.ofEpochDay()</code> on the first line of <code>Civil.ymd()</code> and ran the checks. No signing key was used. On the emulator we installed the capture build, which inherits the release config (R8 still shrinks) but is debuggable and signed with the debug key.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Check</th><th>Result</th></tr></thead>
+        <tbody>
+          <tr><td>Release build (gate included)</td><td>Succeeded. core-platform lintRelease: "No issues found."</td></tr>
+          <tr><td>Full lintRelease on the app module</td><td>0 errors, 76 warnings, no NewApi</td></tr>
+          <tr><td>API 24 emulator, first launch after a fresh install</td><td>Tutorial screen, no crash</td></tr>
+          <tr><td>Launch with saved progress past the tutorial</td><td>FATAL while drawing the home screen's daily puzzle card</td></tr>
+        </tbody>
+      </table></div>
+      <pre><code>java.lang.NoClassDefFoundError: Failed resolution of: Ljava/time/LocalDate;
+  at sugar.arrow.Civil$$ExternalSyntheticApiModelOutline0.m(SourceFile:0)
+  at sugar.arrow.Civil.ymd(SourceFile:92)
+  at sugar.arrows.DailyKt.DailyCard(SourceFile:262)</code></pre>
+      <p>October's line ran on every launch, so a single <code>am start -W</code> would have exposed it. This one runs only after the tutorial is done (home on the next launch, the level list, or the daily screen). A check that only looked at the first launch after install would have passed it.</p>
+      <p>R8 had already moved the call into a synthetic class. The <code>ExternalSyntheticApiModelOutline</code> class at the top of the stack is where R8 puts a call to a platform API newer than minSdk. In <code>mapping.txt</code>, there was one such class under our own package in the build with the bad line and none in a control build without it. The control build has 15 lines that check <code>SDK_INT</code>, most of them in the vibration code, and none of them produced one. That is one app, so we do not treat it as a general rule, but we think a release step that stops when any such class shows up under our package would catch the call whatever kind of module it is in. It is not in the repository yet.</p>
+      <p>There is still no emulator reproduction of the pre-fix Pacer line itself. No phone with a manufacturer's Android 7 build has run the apps, and we have not counted affected users.</p>
     </section>
     <aside class="ax-cta" aria-labelledby="ax-cta-h"><p class="ax-cta-title" id="ax-cta-h">Questions, consulting or collaboration</p><p>Email us with a question about this note, consulting on app development or on adopting AI agents such as Claude Code, or a collaboration idea.</p><p><a class="button" href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20A%20launch%20crash%20only%20on%20Android%207%3A%20one%20java.time%20call%20in%20a%20shared%20module%20and%20a%20NewApi%20lint%20gate">Email us</a> <span class="muted">sugarmount21@gmail.com</span> · <a href="https://sugarmount21.com/en/ax/rss.xml">Subscribe via RSS</a></p></aside>
     <section aria-labelledby="faq">
