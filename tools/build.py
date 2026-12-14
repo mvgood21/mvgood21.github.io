@@ -265,7 +265,7 @@ def play_url(a): return PLAY + a["package"] if a.get("play") else None
 def play_link(a, lang, medium):
     """Play button URL with an encoded install referrer (IA spec 9.2); JSON-LD keeps the bare play_url()."""
     ref = quote(f"utm_source=sugarmount21.com&utm_medium={medium}&utm_campaign={a['id']}", safe="")
-    return f"{play_url(a)}&referrer={ref}" + ("&hl=en" if lang == "en" else "")
+    return f"{play_url(a)}&referrer={ref}" + ("&hl=en" if lang == "en" else "&hl=ko")
 def primary_url(a, lang): return app_url(a, lang) or privacy_url(a, lang)
 def disp_name(a, lang): return a[lang]["name"]
 def full_name(a, lang):
@@ -483,7 +483,7 @@ def app_ld(a, lang, page_url, title):
                              for s in d["shots"] if s.get("w") and s.get("h")]
     if a.get("play"):  # only public listings get an offer and install link
         app["offers"] = {"@type": "Offer", "price": "0", "priceCurrency": "KRW"}
-        app["installUrl"] = play_url(a); app["sameAs"] = [play_url(a)]
+        app["installUrl"] = play_url(a); app["sameAs"] = [play_url(a)] + a.get("same_as", [])
     arts = article_links(lang, a["app_path"]) if a.get("app_path") else []
     if arts: app["softwareHelp"] = [{"@type": "CreativeWork", "name": n, "url": SITE + u} for u, n in arts]
     if d.get("releases"): app["softwareVersion"] = d["releases"][0]["version"]  # shown in "최근 업데이트"
