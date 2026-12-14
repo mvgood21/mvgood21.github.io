@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Android PDF fling stutter that frame stats missed – SugarMount</title>
+  <meta name="description" content="Our Android PDF viewer stuttered while gfxinfo showed 0-0.3% janky frames. Position tracking and logs found four causes: overlay, second flick, end stop, drags.">
+  <meta name="robots" content="max-image-preview:large">
+  <link rel="canonical" href="https://sugarmount21.com/en/ax/pdf-scroll-stutter-measure/">
+  <link rel="alternate" hreflang="ko" href="https://sugarmount21.com/ax/pdf-scroll-stutter-measure/">
+  <link rel="alternate" hreflang="en" href="https://sugarmount21.com/en/ax/pdf-scroll-stutter-measure/">
+  <link rel="alternate" hreflang="x-default" href="https://sugarmount21.com/ax/pdf-scroll-stutter-measure/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="SugarMount">
+  <meta property="og:title" content="Android PDF fling stutter that frame stats missed – SugarMount">
+  <meta property="og:description" content="Our Android PDF viewer stuttered while gfxinfo showed 0-0.3% janky frames. Position tracking and logs found four causes: overlay, second flick, end stop, drags.">
+  <meta property="og:url" content="https://sugarmount21.com/en/ax/pdf-scroll-stutter-measure/">
+  <meta property="og:image" content="https://sugarmount21.com/assets/og/ax-pdf-scroll-stutter-measure-en.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:locale:alternate" content="ko_KR">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#F7FAFE" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0E1217" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="https://sugarmount21.com/favicon.ico" sizes="48x48">
+  <link rel="icon" type="image/svg+xml" href="https://sugarmount21.com/assets/favicon.svg">
+  <link rel="apple-touch-icon" href="https://sugarmount21.com/assets/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <link rel="alternate" type="application/rss+xml" title="AX notes · SugarMount" href="https://sugarmount21.com/en/ax/rss.xml">
+  <meta name="google-adsense-account" content="ca-pub-8023868702717237">
+  <link rel="stylesheet" href="/assets/fonts/pretendard.css?v=c990dc2e">
+  <link rel="stylesheet" href="/assets/site.css?v=c990dc2e">
+  <link rel="stylesheet" href="/assets/sds-apps.css?v=c990dc2e">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","@id":"https://sugarmount21.com/en/ax/pdf-scroll-stutter-measure/#article","headline":"Android PDF fling stutter that frame stats missed","description":"Our Android PDF viewer stuttered while gfxinfo showed 0-0.3% janky frames. Position tracking and logs found four causes: overlay, second flick, end stop, drags.","url":"https://sugarmount21.com/en/ax/pdf-scroll-stutter-measure/","mainEntityOfPage":"https://sugarmount21.com/en/ax/pdf-scroll-stutter-measure/","inLanguage":"en","articleSection":"Android development","datePublished":"2026-12-15T09:00:00+09:00","dateModified":"2026-12-15T09:00:00+09:00","image":["https://sugarmount21.com/assets/og/ax-pdf-scroll-stutter-measure-en.png","https://sugarmount21.com/assets/ax/cover/pdf-scroll-stutter-measure-en.webp","https://sugarmount21.com/assets/ax/pdf-scroll-stutter-measure-shot1-en.webp","https://sugarmount21.com/assets/ax/pdf-scroll-stutter-measure-1-en.webp"],"author":{"@type":"Person","@id":"https://sugarmount21.com/about/#stephen","name":"Stephen"},"publisher":{"@id":"https://sugarmount21.com/#org"},"isPartOf":{"@id":"https://sugarmount21.com/#website"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"My Android PDF scroll stutters but gfxinfo looks fine. What should I measure?","acceptedAnswer":{"@type":"Answer","text":"Measure the document's position in every frame. A test document that encodes its position, read back from a screen recording, or a scrollY log at draw time shows where the document stops or jumps even though each frame arrived on time."}},{"@type":"Question","name":"Does androidx.pdf PdfView have an overscroll effect at the end of a document?","acceptedAnswer":{"@type":"Answer","text":"We saw none in 1.0.0-beta01, and the reference lists only zooming, scrolling and flinging, so SugarDoc draws its own edge stretch in the reader."}}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"SugarMount","item":"https://sugarmount21.com/en/"},{"@type":"ListItem","position":2,"name":"AX notes","item":"https://sugarmount21.com/en/ax/"},{"@type":"ListItem","position":3,"name":"Android development","item":"https://sugarmount21.com/en/ax/topic/android/"},{"@type":"ListItem","position":4,"name":"Android PDF fling stutter that frame stats missed"}]}</script>
+  <link rel="stylesheet" href="/assets/ax.css?v=c990dc2e">
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8023868702717237" crossorigin="anonymous"></script>
+</head>
+<body class="page-read">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container">
+      <a class="brand" href="/en/"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><path class="l" d="M2.14 18 9.07 22 9.07 30 2.14 26Z"/><path class="r" d="M16 18 9.07 22 9.07 30 16 26Z"/><path class="t" d="M9.07 14 16 18 9.07 22 2.14 18Z"/><path class="e" d="M9.07 14 16 18 16 26 9.07 30 2.14 26 2.14 18Z" fill="none" stroke-width="1.1" stroke-linejoin="round"/><path class="l" d="M16 18 22.93 22 22.93 30 16 26Z"/><path class="r" d="M29.86 18 22.93 22 22.93 30 29.86 26Z"/><path class="t" d="M22.93 14 29.86 18 22.93 22 16 18Z"/><path class="e" d="M22.93 14 29.86 18 29.86 26 22.93 30 16 26 16 18Z" fill="none" stroke-width="1.1" stroke-linejoin="round"/><path class="l" d="M9.07 6 16 10 16 18 9.07 14Z"/><path class="r" d="M22.93 6 16 10 16 18 22.93 14Z"/><path class="t" d="M16 2 22.93 6 16 10 9.07 6Z"/><path class="e" d="M16 2 22.93 6 22.93 14 16 18 9.07 14 9.07 6Z" fill="none" stroke-width="1.1" stroke-linejoin="round"/></svg><span class="brand-name">SugarMount</span></a>
+      <nav class="site-nav" aria-label="Main menu">
+        <a class="nav-apps" href="/en/apps/">Apps</a>
+        <a class="nav-ax" href="/en/ax/" aria-current="page">AX notes</a>
+        <a class="nav-about" href="/en/about/">About</a>
+        <a class="nav-privacy" href="/en/privacy/">Privacy policies</a>
+      </nav>
+      <a class="lang" href="/ax/pdf-scroll-stutter-measure/" lang="ko" hreflang="ko">한국어</a>
+      <button class="menu-button" type="button" popovertarget="site-menu"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M2 4.5h14M2 9h14M2 13.5h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg><span>Menu</span></button>
+    </div>
+    <div class="menu" id="site-menu" popover>
+      <nav aria-label="Full menu">
+      <button class="button button--quiet menu-close" type="button" popovertarget="site-menu" popovertargetaction="hide">Close</button>
+      <p class="menu-title" id="m-photo">Photo &amp; video</p>
+      <ul class="app-tiles" aria-labelledby="m-photo"><li><a class="app-tile" data-app="sugaralbum" href="/en/apps/sugaralbum/"><img class="app-icon" src="/assets/apps/sugaralbum/icon.webp" width="48" height="48" alt="" loading="lazy"><span>SugarAlbum</span></a></li><li><a class="app-tile" data-app="sugarcompress" href="/en/apps/image-compress/"><img class="app-icon" src="/assets/apps/sugarcompress/icon.webp" width="48" height="48" alt="" loading="lazy"><span>Compress Image</span></a></li><li><a class="app-tile" data-app="sugarflip" href="/en/apps/image-flip/"><img class="app-icon" src="/assets/apps/sugarflip/icon.webp" width="48" height="48" alt="" loading="lazy"><span>Flip &amp; Rotate Image</span></a></li><li><a class="app-tile" data-app="sugarconvert" href="/en/apps/image-convert/"><img class="app-icon" src="/assets/apps/sugarconvert/icon.webp" width="48" height="48" alt="" loading="lazy"><span>Convert Image JPG PNG WEBP</span></a></li></ul>
+      <p class="menu-title" id="m-document">Documents &amp; text</p>
+      <ul class="app-tiles" aria-labelledby="m-document"><li><a class="app-tile" data-app="sugarspeller" href="/en/apps/sugarspeller/"><img class="app-icon" src="/assets/apps/sugarspeller/icon.webp" width="48" height="48" alt="" loading="lazy"><span>SugarSpeller</span></a></li><li><a class="app-tile" data-app="sugarclip" href="/en/apps/sugarclip/"><img class="app-icon" src="/assets/apps/sugarclip/icon.webp" width="48" height="48" alt="" loading="lazy"><span>SugarClip</span></a></li><li><a class="app-tile" data-app="sugardoc" href="/en/apps/doc-viewer/"><img class="app-icon" src="/assets/apps/sugardoc/icon.webp" width="48" height="48" alt="" loading="lazy"><span>HWP Viewer SugarDoc</span></a></li><li><a class="app-tile" data-app="axfamily" href="/en/apps/axfamily/"><img class="app-icon" src="/assets/apps/axfamily/icon.webp" width="48" height="48" alt="" loading="lazy"><span>AXFamily</span></a></li></ul>
+      <p class="menu-title" id="m-everyday">Everyday</p>
+      <ul class="app-tiles" aria-labelledby="m-everyday"><li><a class="app-tile" data-app="sugarcard" href="/en/apps/sugarcard/"><img class="app-icon" src="/assets/apps/sugarcard/icon.webp" width="48" height="48" alt="" loading="lazy"><span>SugarCard</span></a></li><li><a class="app-tile" data-app="trimbox" href="/en/apps/trimbox/"><img class="app-icon" src="/assets/apps/trimbox/icon.webp" width="48" height="48" alt="" loading="lazy"><span>TrimBox</span></a></li></ul>
+      <p class="menu-title" id="m-games">Games</p>
+      <ul class="app-tiles" aria-labelledby="m-games"><li><a class="app-tile" data-app="arrows" href="/en/apps/arrow-knots/"><img class="app-icon" src="/assets/apps/arrows/icon.webp" width="48" height="48" alt="" loading="lazy"><span>Arrow Knots</span></a></li><li><a class="app-tile" data-app="blocks" href="/en/apps/blocks/"><img class="app-icon" src="/assets/apps/blocks/icon.webp" width="48" height="48" alt="" loading="lazy"><span>Block Turn</span></a></li></ul>
+      <p><a href="/en/apps/">See all apps</a></p>
+      <ul class="menu-links"><li><a href="/en/ax/" aria-current="page">AX notes</a></li><li><a href="/en/about/">About</a></li><li><a href="/en/privacy/">Privacy policies</a></li></ul>
+      </nav>
+    </div>
+  </header>
+  <script>(function(m){m&&m.addEventListener('focusout',function(e){if(!m.contains(e.relatedTarget)&&m.matches(':popover-open'))m.hidePopover()})})(document.getElementById('site-menu'))</script>
+
+  <main id="main" class="container ax-note ax-t-android">
+    <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/en/">SugarMount</a></li><li><a href="/en/ax/">AX notes</a></li><li><a href="/en/ax/topic/android/">Android development</a></li><li><span aria-current="page">Android PDF fling stutter that frame stats missed</span></li></ol></nav>
+    <section class="hero">
+
+    <!-- build:cover --><figure class="ax-cover-art"><img src="/assets/ax/cover/pdf-scroll-stutter-measure-en.webp" width="1200" height="900" alt="" fetchpriority="high" decoding="async"></figure><!-- /build:cover -->
+      <span class="eyebrow">AX notes · Incident</span>
+      <h1>Android PDF fling stutter that frame stats missed</h1>
+      <p class="lead">With Claude Code we measured an Android PDF scroll stutter that gfxinfo called smooth; frames were on time, but the document stopped or jumped mid-gesture, for four different reasons.</p>
+
+    <!-- build:meta --><p class="meta"><a href="/en/about/#stephen">By Stephen</a> <span aria-hidden="true">·</span> <span>Android development</span> <span aria-hidden="true">·</span> <span>11 min read</span> <span aria-hidden="true">·</span> Last updated <time datetime="2026-12-15">December 15, 2026</time></p><!-- /build:meta -->
+      <p>On October 23 the operator reported that a 40-page PDF in our document viewer app SugarDoc (it opens HWP, the Korean word-processor format, and PDF) "stutters, then runs fine" when flicked quickly. gfxinfo on release builds for a Galaxy S21 and S20 showed 0 to 0.3% janky frames. Three more scroll reports came over the next four days, and the four causes a Claude Code agent measured and fixed were all in touch and scroll handling:</p>
+      <ul><li>A page-number badge laid over the document blocked touches to the page under it, even with no click action.</li><li>The PDF library's view threw away the remaining fling speed when a second touch landed mid-fling, and jumped in one frame.</li><li>There was no stretch effect at the end of a document, so a fast fling stopped there in a single frame.</li><li>A drag from a resting document jumped at the start, and the fling after release started at about half the release speed.</li></ul>
+      <p>If gfxinfo is normal and the stutter reports keep coming, measure the document's position, whichever library you use.</p>
+    </section>
+
+    <!-- build:toc --><details class="toc-inline"><summary>Contents (7)</summary><ol><li><a href="#report">Day one looked only at hitches and stalls</a></li><li><a href="#probe-pdf">A position strip, or a scrollY log</a></li><li><a href="#causes">Four causes, and which metric saw them</a></li><li><a href="#rejected">What we dropped</a></li><li><a href="#check">Telling the causes apart in your own app</a></li><li><a href="#limits">Where this doesn&#x27;t fit, and what we don&#x27;t know</a></li><li><a href="#faq">FAQ</a></li></ol></details><div class="ax-side"><nav class="toc" aria-labelledby="toc-h"><p id="toc-h" class="toc-title">Contents</p><ol><li><a href="#report">Day one looked only at hitches and stalls</a></li><li><a href="#probe-pdf">A position strip, or a scrollY log</a></li><li><a href="#causes">Four causes, and which metric saw them</a></li><li><a href="#rejected">What we dropped</a></li><li><a href="#check">Telling the causes apart in your own app</a></li><li><a href="#limits">Where this doesn&#x27;t fit, and what we don&#x27;t know</a></li><li><a href="#faq">FAQ</a></li></ol></nav></div><!-- /build:toc -->
+
+    <section aria-labelledby="report">
+      <h2 id="report">Day one looked only at hitches and stalls</h2>
+      <p>The first report read, roughly, "flick down and up fast and it jerks to a stop." On day one the agent measured two things. Over 40 swipes, <code>dumpsys gfxinfo</code> (Android's per-app frame timing summary) gave the S21 0.3% janky frames with a 99th-percentile frame time of 16 ms, and the S20 0% with 8 ms.</p>
+      <p>The same day it also built a test PDF that carries its own position, plus a screen-recording analysis. The metrics it read from those recordings, though, were only hitches (a frame gap longer than two vsyncs while the page moves) and stalls (no movement for 150 ms or more), and none of the eight scroll motions had either. The QA log concluded that rendering performance was not the problem; the first cause came from a separate test on the page pill. The next day's second-flick stutter didn't register on those two metrics either, so a new one was added for how sharply speed drops. The new metric was the sharpest speed drop within 50 ms divided by peak speed; letting go of a single fling produces about 0.25 on its own.</p>
+      <figure><img src="/assets/ax/pdf-scroll-stutter-measure-shot1-en.webp" width="1200" height="840" alt="Four panels. Right after opening, a swipe starting on the page pill moved 0 px in 8 of 8 tries with the first fix and 5,217-5,393 px after the switch to Box. For a second flick 0.15 or 0.3 s into a fling, the sharpest 50 ms speed drop on the S21 went from 0.55-0.73 to 0.10-0.17. The S20&#x27;s first drag frame went from 32 px to 2 px. The release frame plus the next three went from 385-426 px to 542-569 px, against 581 px for RecyclerView" loading="lazy"><figcaption>Redrawn from the SugarDoc QA log tables (Oct 23-27, 2026; S21 and S20 release builds).</figcaption></figure>
+    </section>
+
+    <section aria-labelledby="probe-pdf">
+      <h2 id="probe-pdf">A position strip, or a scrollY log</h2>
+      <p><code>make_probe_pdf.py</code> puts a 24 px colour strip in the left margin of each page of a 40-page PDF. The colour counts the absolute document position in 2 px units and splits it into 5 bits each of R, G and B, spaced 8 apart so it survives the video compression of a screen recording. Read the strip in every frame of a <code>screenrecord</code> capture and you have the document position at that moment; divide its change by the frame interval and you have speed. Cut down from <code>motion_test.py</code>, the decoding looks like this:</p>
+      <pre><code>c = frame[:, x0:x0 + 3, :].astype(int).mean(axis=1)   # mean strip colour per row
+q = np.rint(c / 8).astype(int)                          # undo the x8 spacing (0-31 per channel)
+ok = np.abs(c - q * 8).max(axis=1) &lt;= 3.2               # drop rows smeared by compression
+pos = np.where(ok, ((q[:, 0] &lt;&lt; 10) | (q[:, 1] &lt;&lt; 5) | q[:, 2]) * 2, -1)</code></pre>
+      <p>If you can change the code, a cheaper way is what the agent built on October 27: a temporary logging build (not in the shipped code) that logged <code>scrollY</code> at every draw. Its changes matched the movement read from the recordings with a median error of 0 px. Touches went in with <code>adb input swipe</code> on day one; from October 24 a small Java injector run through <code>app_process</code> sent a finger move every 8 ms, and on October 27 it gained an accelerating, hand-like path with a little jitter.</p>
+    </section>
+
+    <section aria-labelledby="causes">
+      <h2 id="causes">Four causes, and which metric saw them</h2>
+      <p>All numbers are from minified release builds.</p>
+      <div class="table-wrap"><table><thead><tr><th>Symptom</th><th>Frame metrics</th><th>Position or speed measurement</th><th>Fix</th><th>Before</th><th>After</th></tr></thead><tbody><tr><td>Right after opening, a flick starting on the page pill doesn't move</td><td>gfxinfo normal (0-0.3%)</td><td>(With the menu shown) about 5,370 px when started 300 px higher, 0 px on the pill (4/4)</td><td>Draw the page pill as a Box, not a Surface</td><td>0 px (first fix, onClick removed only, 8/8)</td><td>5,217-5,393 px (4/4 per phone)</td></tr><tr><td>A second same-way flick during a fling cuts the scroll</td><td>Not caught by the Oct 23 hitch and stall metrics</td><td>Sharpest 50 ms speed drop 0.55-0.73 when flicking again after 0.15 or 0.3 s (S21)</td><td>The reader runs the fling itself; a finger catch stops 40 ms later, so a catch travels 2,402-2,532 px instead of 2,085 px</td><td>0.55-0.73, 15.2k px after 0.3 s</td><td>0.10-0.17, 20.2k px</td></tr><tr><td>A short PDF stops dead at the end</td><td>Not measured</td><td>Log: a document of about 14,500 px (six screens) hit its end at 13,785 px/s and stopped in one frame</td><td>Stretch and spring back at the edge</td><td>No stretch</td><td>+90 px in 50 ms, back in about 0.53 s</td></tr><tr><td>Pushing with a finger feels jerky (S20)</td><td>Missed vsyncs about the same before and after (S21, 120 Hz)</td><td>First drag frame 32 px, then 10, 9, 10; release frame plus three frames 385-426 px; about 70 px slide after a 300 ms rest</td><td>The reader takes the drag past the slop and flings from the release speed</td><td>32 px / 385-426 px / 70 px</td><td>2 px / 542-569 px (RecyclerView, same injection: 581 px) / 0 px</td></tr></tbody></table></div>
+      <p>In the finger-drag row, before the fix, p99 frame time during a drag on the S21 at 120 Hz was 17.5 ms, and it fell to 10-11 ms after, yet the number of missed vsyncs (display refresh signals) stayed about the same.</p>
+      <h3>A Material3 Surface blocked touches even without onClick</h3>
+      <p>The page pill (the "12 / 40" badge at the bottom centre) appears for 1.5 seconds after every page change and for 3 seconds after opening a document. Flick fast and it keeps reappearing right where the thumb lands, and a flick that started on it never reached the document.</p>
+      <p>The agent's first fix was wrong. It removed <code>onClick</code> from the <code>Surface</code> that drew the pill, and right after opening, all 8 tries still moved 0 px. Only after the pill became a plain <code>Box</code> did the document move. When the user taps to show the menu, or with TalkBack on, the pill stays a button on purpose, so a flick on it is still blocked there. The next day the same cause turned up in the "continuing from page N" snackbar, which ate flicks that started on it (S21 0 px before, 6,325 px after).</p>
+      <h3>androidx.pdf beta01 cut the fling on a second touch</h3>
+      <p>On October 24 the report was, roughly, "pull it hard up or down, then do it once more the same way, and it cuts." The agent read <code>PdfView</code>'s upstream source and the beta01 bytecode to get the sequence. When a finger lands during a fling, the fling stops at once; when the finger passes the touch slop (the minimum distance that counts as a drag), the document jumps that whole distance in one frame; and on release it flings again with only the second flick's speed.</p>
+      <p>Stopping on touch is standard. The Android scrolling guide's own sample calls <code>scroller.forceFinished(true)</code> in <code>onDown</code>. What felt like a cut was the slop jump and the discarded speed after it.</p>
+      <p>A touch listener, <code>PdfFlingOwner</code>, now sits in front of <code>PdfView</code> so the reader owns the fling. On a fast drag-and-release, <code>PdfView</code> gets a cancel instead of the release, the reader flings with an <code>OverScroller</code> (the same physics <code>PdfView</code> uses), and all movement goes through <code>PdfView.scrollBy</code>. A second flick in the same direction adds the remaining speed, the way Chrome does.</p>
+      <p>On October 25 the measurement chart showed what looked like a sharp speed drop at the second flick, but the log said the document kept moving during the 100 ms the finger was down. Checking the frames, it looks like a measurement error on the chart's side.</p>
+      <h3>"It won't scroll" meant it hit the end and stopped</h3>
+      <p>On October 25 the operator said a 23-slide landscape PDF received over a messenger app "won't scroll." Two quick flicks in a row took it to the end within a second. The Android scrolling guide lists the containers with built-in overscroll (RecyclerView, ScrollView and others) and says other components need their own scrolling plus the stretch overscroll effect that Android 12 introduced. The <code>PdfView</code> reference says only "This View supports zooming, scrolling, and flinging.", and in beta01 we saw no edge effect.</p>
+      <p>When the reader's fling now hits the top or bottom, it stretches the document with the remaining speed and springs it back; 1.3.2 added the same stretch for a finger pulling at the edge.</p>
+      <h3>Finger drags had stuttered in three places since 1.3.0</h3>
+      <p>On October 27 the operator wrote that pushing the PDF up and down with a finger was jerky, and that the October 24 build was the same. QA for 1.3.1 and 1.3.2 measured with straight, constant-speed <code>adb input swipe</code> strokes, so it never reproduced the finger drag. With the accelerating injection, three spots turned up, all present since 1.3.0.</p>
+      <ul><li>Start: a resting document didn't move until the slop, then moved the whole slop in one frame.</li><li>Release: the platform <code>OverScroller</code> (S20, One UI) started the fling at about half the release speed and caught up over a few frames.</li><li>After a pause: Android 13's velocity tracker ignores the up event, so it returned the earlier drag speed.</li></ul>
+      <p>The <code>scrollY</code> logging build described above confirmed the causes. The fixed reader takes over a one-finger drag the moment it passes the slop and follows 1:1 from there, flings with a decay curve that starts at the release speed and only slows, and skips the fling when the finger rested more than 40 ms before lifting.</p>
+      <p>The agent's first build of this fix was wrong too. After receiving the cancel, <code>PdfView</code> told its parent it could intercept touches again, and drags moved only 3 to 10 px per stroke. Device measurement caught it before release, and the reader now blocks the parent again at that moment.</p>
+    </section>
+
+
+    <!-- build:cta-mid -->
+    <aside class="ax-cta ax-cta--inline"><p>Running into the same problem? Email us what you are seeing and we will reply. <a href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20Android%20PDF%20fling%20stutter%20that%20frame%20stats%20missed">Email us</a></p></aside>
+    <!-- /build:cta-mid -->
+    <section aria-labelledby="rejected">
+      <h2 id="rejected">What we dropped</h2>
+      <div class="table-wrap"><table><thead><tr><th>Approach</th><th>Result</th><th>Why we dropped it</th></tr></thead><tbody><tr><td>Judge by gfxinfo and the hitch and stall metrics alone</td><td>The Oct 23 metrics missed the re-fling cut</td><td>A position or speed break is not a dropped frame</td></tr><tr><td>Inject with <code>adb input swipe</code></td><td>Starts a new process per call, so the second touch can't be timed</td><td>Straight, constant-speed strokes also missed the finger-drag stutter (1.3.1 and 1.3.2 QA)</td></tr><tr><td>Write to the touchscreen device node</td><td>Blocked by SELinux on the S20 and S21</td><td>-</td></tr><tr><td>Remove onClick from the Surface</td><td>0 px in 8 of 8 right after opening</td><td>The Surface still blocks touches</td></tr><tr><td>Plain exponential decay for the fling</td><td>Distance 31% too long</td><td>Crawls for seconds at the end</td></tr></tbody></table></div>
+    </section>
+
+    <section aria-labelledby="check">
+      <h2 id="check">Telling the causes apart in your own app</h2>
+      <figure class="ax-fig"><img src="/assets/ax/pdf-scroll-stutter-measure-1-en.webp" width="1200" height="897" alt="Steps: check frame stats, compare a swipe on the overlay with one 300 px above, check the second flick&#x27;s 50 ms speed drop against 0.25, check for a one-frame stop at the document end, check the first drag frames and compare the release frame plus the next three with RecyclerView" loading="lazy"><figcaption>When frame stats are low, measure position in this order: overlays, second flick, document end, finger drags.</figcaption></figure>
+      <ol class="steps"><li><p>On a release build, run <code>adb shell dumpsys gfxinfo &lt;package&gt;</code> and read the janky share and p99. If they are high, fix rendering first; if they are low and the reports keep coming, measure position.</p></li><li><p>Record a test document with a position strip using <code>adb shell screenrecord</code> and read the position from each frame, or, if you can change the code, log <code>scrollY</code> at every draw in a debug build. Look for sudden changes in speed.</p></li><li><p>Check overlays first. Start the same swipe on an overlay such as a page badge or snackbar and 300 px above it; if the overlay start moves 0 px, the overlay is eating the touch.</p></li><li><p>Check a second touch during a fling. With precisely timed injection, flick again the same way 0.15, 0.3 and 0.5 s later and see whether the sharpest 50 ms speed drop goes well past 0.25.</p></li><li><p>Flick a short document to its end several times in a row. If it stops in one frame, it has no edge effect.</p></li><li><p>Check the first four drag frames and the slide after a 300 ms rest, and compare the release frame plus the next three against a RecyclerView screen under the same injection.</p></li></ol>
+    </section>
+
+    <section aria-labelledby="limits">
+      <h2 id="limits">Where this doesn't fit, and what we don't know</h2>
+      <p>The dead stop at the end doesn't apply to containers that already have overscroll, such as RecyclerView; it shows up in views that implement scrolling themselves, like <code>PdfView</code>. Zoomed-in left and right edges and mouse-wheel scrolling still have no stretch.</p>
+      <p>The fix leans on two beta01 internals: the parent intercept being released after a cancel, and <code>canScrollVertically</code> (the View method that says whether more scrolling is possible) miscounting the last screen in <code>PdfView</code>. As of December 7 the newest androidx.pdf is still 1.0.0-beta01 (August 26, 2026), but the alpha19 notes just before it list a fix to touch interception for horizontal scrolling at page edges (b/505645009), so this area does change. Rerun the steps above after any upgrade.</p>
+      <p>The re-fling and drag numbers from October 24 on come from touches injected every 8 ms; the pill and edge-stretch numbers come from <code>adb input swipe</code>. We have not checked on the operator's own phone (an S23) or with a real finger, and the occasional missed vsync during drags on the S21 at 120 Hz is still there.</p>
+      <p>Another SugarDoc PDF incident, with the same library, is in <a href="/en/ax/androidx-pdf-isolated-process/">androidx.pdf's isolated process runs onCreate</a>.</p>
+    </section>
+
+    <!-- build:cta -->
+    <aside class="ax-cta" aria-labelledby="ax-cta-h"><p class="ax-cta-title" id="ax-cta-h">Questions, consulting or collaboration</p><p>Email us with a question about this note, consulting on app development or on adopting AI agents such as Claude Code, or a collaboration idea.</p><p><a class="button" href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20Android%20PDF%20fling%20stutter%20that%20frame%20stats%20missed">Email us</a> <span class="muted">sugarmount21@gmail.com</span> · <a href="/en/ax/rss.xml">Subscribe via RSS</a></p></aside>
+    <!-- /build:cta -->
+
+    <section aria-labelledby="faq">
+    <h2 id="faq">FAQ</h2>
+    <div class="faq"><details><summary>My Android PDF scroll stutters but gfxinfo looks fine. What should I measure?</summary><div><p>Measure the document's position in every frame. A test document that encodes its position, read back from a screen recording, or a scrollY log at draw time shows where the document stops or jumps even though each frame arrived on time.</p></div></details><details><summary>Does androidx.pdf PdfView have an overscroll effect at the end of a document?</summary><div><p>We saw none in 1.0.0-beta01, and the reference lists only zooming, scrolling and flinging, so SugarDoc draws its own edge stretch in the reader.</p></div></details></div>
+    </section>
+
+    <p class="note">As of 2026-12-07. SugarDoc repository commit history (Oct 23-27, 2026, versions 1.3.1 to 1.3.3) and QA log (S21 and S20, minified release); androidx.pdf PdfView reference and release notes; Android developer guide on scroll gestures.</p>
+
+    <p class="muted">This note is written from values SugarMount measured itself; an AI coding agent was used to draft it.</p>
+
+    <!-- build:extra -->
+    <section aria-labelledby="ax-related-heading">
+      <h2 id="ax-related-heading">More AX notes</h2>
+      <ul>
+        <li><a href="/en/ax/string-version-compare/">&quot;6.7&quot; &lt; &quot;6.11&quot; is false: comparing Remote Config versions as strings froze content updates</a></li>
+        <li><a href="/en/ax/jpeg-target-size-search/">Fitting a JPEG under a file size limit: quality binary search, a predicted long edge, and a final check against the original</a></li>
+        <li><a href="/en/ax/llm-explain-cost-limits/">The first LLM feature in a spell-check app: cost, model evaluation and daily caps for &quot;Why is this wrong?&quot;</a></li>
+        <li><a href="/en/ax/compose-korean-line-break/">Jetpack Compose splits Korean between syllables, but the stacked &#x27;R/u/l/e&#x27; label came from how a Row measures</a></li>
+        <li><a href="/en/ax/interstitial-frequency-timeline/">We set interstitial frequency from device timelines, and tutorials don&#x27;t count</a></li>
+        <li><a href="/en/ax/secrets-three-layers/">Keeping secrets away from an AI coding agent: one rule for chat, logs and token permissions</a></li>
+      </ul>
+      <p><a href="/en/ax/topic/android/">All notes on Android development</a> · <a href="/en/ax/">All AX notes</a></p>
+    </section>
+    <!-- /build:extra -->
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div>
+        <a class="brand" href="/en/"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><path class="l" d="M2.14 18 9.07 22 9.07 30 2.14 26Z"/><path class="r" d="M16 18 9.07 22 9.07 30 16 26Z"/><path class="t" d="M9.07 14 16 18 9.07 22 2.14 18Z"/><path class="e" d="M9.07 14 16 18 16 26 9.07 30 2.14 26 2.14 18Z" fill="none" stroke-width="1.1" stroke-linejoin="round"/><path class="l" d="M16 18 22.93 22 22.93 30 16 26Z"/><path class="r" d="M29.86 18 22.93 22 22.93 30 29.86 26Z"/><path class="t" d="M22.93 14 29.86 18 22.93 22 16 18Z"/><path class="e" d="M22.93 14 29.86 18 29.86 26 22.93 30 16 26 16 18Z" fill="none" stroke-width="1.1" stroke-linejoin="round"/><path class="l" d="M9.07 6 16 10 16 18 9.07 14Z"/><path class="r" d="M22.93 6 16 10 16 18 22.93 14Z"/><path class="t" d="M16 2 22.93 6 16 10 9.07 6Z"/><path class="e" d="M16 2 22.93 6 22.93 14 16 18 9.07 14 9.07 6Z" fill="none" stroke-width="1.1" stroke-linejoin="round"/></svg><span>SugarMount</span></a>
+        <p>Small Android apps that each do one thing simply</p>
+        <p>Email: <a href="mailto:sugarmount21@gmail.com">sugarmount21@gmail.com</a></p>
+      </div>
+      <nav aria-labelledby="f-apps">
+        <p class="footer-title" id="f-apps">Apps</p>
+        <ul><li><a href="/en/apps/sugaralbum/">SugarAlbum</a></li><li><a href="/en/apps/image-compress/">Compress Image</a></li><li><a href="/en/apps/image-flip/">Flip &amp; Rotate Image</a></li><li><a href="/en/apps/image-convert/">Convert Image JPG PNG WEBP</a></li><li><a href="/en/apps/sugarspeller/">SugarSpeller</a></li><li><a href="/en/apps/sugarclip/">SugarClip</a></li><li><a href="/en/apps/doc-viewer/">HWP Viewer SugarDoc</a></li><li><a href="/en/apps/axfamily/">AXFamily</a></li><li><a href="/en/apps/sugarcard/">SugarCard</a></li><li><a href="/en/apps/trimbox/">TrimBox</a></li><li><a href="/en/apps/arrow-knots/">Arrow Knots</a></li><li><a href="/en/apps/blocks/">Block Turn</a></li></ul>
+      </nav>
+      <nav aria-labelledby="f-site">
+        <p class="footer-title" id="f-site">Site</p>
+        <ul><li><a href="/en/apps/">All apps</a></li><li><a href="/en/ax/">AX notes</a></li><li><a href="/en/about/">About</a></li><li><a href="/en/privacy/">Privacy policies</a></li><li><a href="/en/privacy/site/">Ads &amp; cookies</a></li><li><a href="/en/sitemap/">Site map</a></li><li><a href="/en/rss.xml">RSS feed</a></li></ul>
+      </nav>
+      <div class="legal"><span><span class="sym">©</span> 2026 simpest · SugarMount</span><a href="https://play.google.com/store/apps/dev?id=7906745536709395451" rel="noopener">Google Play developer page</a></div>
+    </div>
+  </footer>
+</body>
+</html>

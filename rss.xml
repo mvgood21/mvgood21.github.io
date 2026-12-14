@@ -6,7 +6,95 @@
   <description>한 가지 일을 간단하게 하는 Android 앱을 만듭니다. 사진 용량 줄이기부터 한글 문서 보기, 한글 맞춤법, 퍼즐 게임까지 앱마다 하는 일은 하나입니다.</description>
   <language>ko</language>
   <atom:link href="https://sugarmount21.com/rss.xml" rel="self" type="application/rss+xml"/>
-  <lastBuildDate>Mon, 14 Dec 2026 09:00:00 +0900</lastBuildDate>
+  <lastBuildDate>Tue, 15 Dec 2026 09:00:00 +0900</lastBuildDate>
+  <item>
+    <title>안드로이드 PDF 스크롤 끊김, 프레임 통계는 정상 – SugarMount</title>
+    <link>https://sugarmount21.com/ax/pdf-scroll-stutter-measure/</link>
+    <guid isPermaLink="true">https://sugarmount21.com/ax/pdf-scroll-stutter-measure/</guid>
+    <description><![CDATA[<section class="hero">
+    <figure class="ax-cover-art"><img src="https://sugarmount21.com/assets/ax/cover/pdf-scroll-stutter-measure-ko.webp" width="1200" height="900" alt="" fetchpriority="high" decoding="async"></figure>
+      <span class="eyebrow">AX 노트 · 사고 기록</span>
+      <h1>안드로이드 PDF 스크롤 끊김, 프레임 통계는 정상</h1>
+      <p class="lead">클로드 코드로 안드로이드 PDF 스크롤 끊김을 재 보니 프레임은 정상이었고, 문서가 중간에 멈추거나 튀고 있었습니다.</p>
+      <p>한글뷰어 슈가독에서 40쪽 PDF를 빠르게 넘기면 "버벅이다 잘되다"는 보고가 10월 23일에 들어왔고, 갤럭시 S21·S20 릴리스 빌드의 gfxinfo 느린 프레임은 0~0.3%였습니다. 나흘 동안 스크롤 문제 보고가 세 번 더 왔고, 클로드 코드(Claude Code) 에이전트가 재고 고친 원인 넷은 모두 터치·스크롤 처리 쪽에 있었습니다.</p>
+      <ul><li>문서 위에 겹친 쪽 번호 표시가 클릭 기능 없이도 아래로 가는 터치를 막았습니다.</li><li>PDF 라이브러리의 뷰가 플링 중 두 번째 터치에서 남은 속도를 버리고 한 프레임에 튀었습니다.</li><li>문서 끝에 늘어나는 효과가 없어서, 빠른 플링이 끝에서 한 프레임에 정지했습니다.</li><li>멈춘 문서에서 시작한 드래그가 처음에 튀고, 손을 놓은 뒤 플링은 놓은 속도의 절반쯤으로 출발했습니다.</li></ul>
+      <p>라이브러리와 상관없이, gfxinfo가 정상인데 끊긴다는 보고가 계속되면 문서 위치를 재십시오.</p>
+    </section>
+    <section aria-labelledby="report">
+      <h2 id="report">첫날 본 지표는 히치와 멈춤뿐이었다</h2>
+      <p>첫 보고는 "빠르게 순간적으로 내리고 올리면 딱딱 끊어진다"였고, 에이전트는 첫날 두 가지를 같이 측정했습니다. <code>dumpsys gfxinfo</code>(앱 프레임마다 걸린 시간을 모아 보여 주는 안드로이드 명령)로 40번 스와이프를 재자 S21은 느린 프레임(janky) 0.3%, 상위 1% 프레임 시간(p99) 16 ms였고, S20은 0%에 8 ms였습니다.</p>
+      <p>같은 날 문서 위치를 새긴 테스트 PDF와 화면 녹화 도구도 만들었습니다. 그런데 그날 녹화에서 본 지표는 움직이는 중 프레임 간격이 vsync 두 개를 넘는 히치와 150 ms 넘게 멈춘 구간뿐이었고, 넘기는 동작 8가지 모두 히치·멈춘 구간이 없었습니다. 첫 원인은 따로 돌린 알약 테스트에서 나왔습니다. 다음 날 두 번째 플릭의 끊김은 이 두 지표에 잡히지 않아서, 속도가 얼마나 급하게 떨어지는지를 새 지표로 더했습니다. 새 지표는 50 ms 안에서 가장 크게 떨어진 속도를 최고 속도로 나눈 값이고, 플링 하나를 놓을 때 생기는 자연 감속이 약 0.25입니다.</p>
+      <figure><img src="https://sugarmount21.com/assets/ax/pdf-scroll-stutter-measure-shot1-ko.webp" width="1200" height="840" alt="2x2 그래프. 문서를 연 직후 쪽 번호 알약 위 스와이프는 첫 수정에서 8/8 0 px, Box로 바꾼 뒤 5,217~5,393 px. 0.15·0.3초 뒤 두 번째 플릭의 50 ms 최대 감속 비율은 S21 0.55~0.73에서 0.10~0.17. S20 드래그 첫 프레임은 32 px에서 2 px. 손을 놓은 프레임과 뒤 3프레임 합은 385~426 px에서 542~569 px(RecyclerView 581 px)" loading="lazy"><figcaption>한글뷰어 슈가독 QA 기록(2026-10-23~27, S21·S20 릴리스 빌드)의 표를 다시 그렸습니다.</figcaption></figure>
+    </section>
+    <section aria-labelledby="probe-pdf">
+      <h2 id="probe-pdf">위치 띠 PDF, 또는 scrollY 로그</h2>
+      <p><code>make_probe_pdf.py</code>는 40쪽 PDF의 쪽마다 왼쪽 여백에 폭 24 px의 색 띠를 넣습니다. 띠의 색은 문서 처음부터의 위치를 2 px 단위로 세어 R·G·B에 5비트씩 나눠 담고, 각 값을 8씩 띄워 화면 녹화의 영상 압축을 거쳐도 읽히게 했습니다. <code>screenrecord</code>로 녹화한 프레임마다 띠를 읽으면 그 순간의 문서 위치가 나오고, 위치 변화를 시간으로 나누면 속도가 됩니다. 읽는 쪽은 <code>motion_test.py</code>의 함수를 줄이면 이렇습니다.</p>
+      <pre><code>c = frame[:, x0:x0 + 3, :].astype(int).mean(axis=1)   # 행마다 띠 색 평균
+q = np.rint(c / 8).astype(int)                          # 8 간격을 풀어 0~31 값으로
+ok = np.abs(c - q * 8).max(axis=1) &lt;= 3.2               # 압축으로 번진 행은 버림
+pos = np.where(ok, ((q[:, 0] &lt;&lt; 10) | (q[:, 1] &lt;&lt; 5) | q[:, 2]) * 2, -1)</code></pre>
+      <p>코드를 고칠 수 있다면, 10월 27일 에이전트가 만든 것처럼 그릴 때마다 <code>scrollY</code>를 남기는 임시 로그 빌드(출시 코드에는 없음)로 더 싸게 측정할 수 있습니다. 그 값의 변화와 녹화에서 읽은 이동이 중앙값 오차 0 px로 같았습니다. 터치는 첫날 <code>adb input swipe</code>로 넣었고, 10월 24일부터는 <code>app_process</code>로 돌린 작은 Java 주입기가 8 ms마다 손가락 이동 이벤트를 보냈습니다.</p>
+    </section>
+    <section aria-labelledby="causes">
+      <h2 id="causes">원인 넷과 각 지표에 보인 것</h2>
+      <p>숫자는 모두 릴리스(minified) 빌드에서 측정한 값입니다.</p>
+      <div class="table-wrap"><table><thead><tr><th>증상</th><th>프레임 지표</th><th>위치·속도 측정</th><th>고친 것</th><th>수정 전</th><th>수정 뒤</th></tr></thead><tbody><tr><td>문서를 연 직후 쪽 번호 알약 위에서 시작한 플릭이 안 움직임</td><td>gfxinfo 정상(0~0.3%)</td><td>(메뉴를 띄운 상태에서) 300 px 위 약 5,370 px, 알약 위 0 px(4/4)</td><td>쪽 번호 알약을 Surface 대신 Box로 그림</td><td>0 px(onClick만 지운 첫 수정, 8/8)</td><td>5,217~5,393 px(각 기기 4/4)</td></tr><tr><td>플링 중 같은 방향으로 한 번 더 플릭하면 끊김</td><td>10-23 히치·멈춤 지표에 안 잡힘</td><td>0.15·0.3초 뒤 다시 플릭할 때 50 ms 최대 감속 비율 0.55~0.73(S21)</td><td>리더가 플링을 직접 맡음. 손가락으로 잡을 때 40 ms 늦게 멈춰 잡기 거리가 2,085 px에서 2,402~2,532 px로 늘어남</td><td>0.55~0.73, 0.3초 뒤 거리 15.2k px</td><td>0.10~0.17, 20.2k px</td></tr><tr><td>짧은 PDF 끝에서 딱 멈춤</td><td>재지 않음</td><td>로그: 약 14,500 px(화면 6장) 문서 끝에 13,785 px/s로 닿아 한 프레임에 정지</td><td>끝에서 늘어났다 돌아옴</td><td>늘어남 없음</td><td>50 ms에 +90 px, 약 0.53초에 복귀</td></tr><tr><td>손가락으로 밀 때 뚝뚝(S20)</td><td>수정 전후 vsync 누락이 거의 같음(S21 120 Hz)</td><td>드래그 첫 프레임 32 px 뒤 10·9·10 px, 손을 놓은 프레임과 뒤 3프레임 합 385~426 px, 300 ms 쉬었다 놓으면 약 70 px 미끄러짐</td><td>슬롭을 넘는 순간 리더가 드래그를 가져오고 손을 놓은 속도로 플링</td><td>32 px / 385~426 px / 70 px</td><td>2 px / 542~569 px(같은 주입의 RecyclerView 581 px) / 0 px</td></tr></tbody></table></div>
+      <p>손가락 밀기 줄의 프레임 지표를 보면, 수정 전 S21 120 Hz 드래그의 프레임 시간 p99는 17.5 ms였고 수정 뒤 10~11 ms로 줄었지만, 빠지는 화면 갱신 신호(vsync) 수는 거의 같았습니다.</p>
+      <h3>클릭을 빼도 Material3 Surface는 터치를 막았다</h3>
+      <p>쪽 번호 알약(화면 아래 가운데의 "12 / 40" 같은 표시)은 쪽이 넘어갈 때마다 1.5초, 문서를 연 직후 3초 동안 나타납니다. 빠르게 넘길수록 알약도 엄지 자리에 계속 떠 있었고, 그 위에서 시작한 플릭은 문서에 닿지 않았습니다.</p>
+      <p>에이전트의 첫 수정은 틀렸습니다. 알약을 그리는 <code>Surface</code>에서 <code>onClick</code>만 지웠는데, 연 직후 8번 모두 여전히 0 px였습니다. 알약을 그냥 <code>Box</code>로 그리게 바꾼 뒤에야 움직였습니다. 사용자가 탭해서 메뉴를 띄웠을 때와 TalkBack일 때는 알약이 일부러 버튼으로 남아 있어 그 위 플릭은 지금도 막힙니다. 다음 날 같은 이유로 "N쪽부터 이어서 보여 드려요" 안내 메시지(Snackbar)가 그 위 플릭을 막는 것도 찾았습니다(S21 0 px에서 수정 뒤 6,325 px).</p>
+      <h3>androidx.pdf beta01은 두 번째 터치에서 플링을 끊었다</h3>
+      <p>10월 24일 보고는 "위아래로 세게 잡아당기거나 올리고 나서, 다시 같은 방향으로 한 번 더 하면 끊긴다."였습니다. 에이전트가 androidx.pdf main 소스와 beta01 바이트코드에서 확인한 순서는 이렇습니다. 손가락이 닿으면 플링이 바로 멈추고, 터치 슬롭(드래그로 인정하는 최소 거리)을 넘는 순간 그 거리만큼 한 프레임에 이동하고, 손을 놓으면 두 번째 플릭 속도만으로 다시 플링합니다.</p>
+      <p>닿을 때 멈추는 것 자체는 표준입니다. 안드로이드 스크롤 가이드의 예제도 <code>onDown</code>에서 <code>scroller.forceFinished(true)</code>를 부릅니다. 끊김으로 느껴진 것은 그 뒤의 슬롭 점프와 버려진 속도였습니다.</p>
+      <p><code>PdfFlingOwner</code>라는 터치 리스너를 <code>PdfView</code> 앞에 붙여 리더가 플링을 직접 맡게 했습니다. 빠르게 끌다 놓으면 <code>PdfView</code>에는 손을 놓았다는 이벤트 대신 취소를 보내고, 리더가 <code>PdfView</code>와 같은 물리의 <code>OverScroller</code>로 플링합니다. 같은 방향으로 다시 플릭하면 Chrome처럼 남은 속도를 더합니다.</p>
+      <p>10월 25일 측정 그래프는 두 번째 플릭 순간 속도가 뚝 떨어진 것처럼 보였지만, 로그에서는 손가락이 닿은 100 ms 동안 문서가 계속 움직였습니다. 프레임을 대조해 보니 그래프 쪽 측정 오류로 보입니다.</p>
+      <h3>"스크롤이 안 된다"는 끝에 닿아 멈춘 것이었다</h3>
+      <p>10월 25일 운영자는 메신저로 받은 23쪽 가로형 슬라이드 PDF에서 스크롤이 안 된다고 했습니다. 이 문서는 두 번 연달아 플릭하면 1초 안에 끝에 닿았습니다. 안드로이드 스크롤 가이드는 RecyclerView, ScrollView 같은 기본 컨테이너가 오버스크롤을 이미 지원하고, 다른 컴포넌트는 Android 12부터의 늘어나는 오버스크롤 효과를 직접 구현해야 한다고 적습니다. <code>PdfView</code> 레퍼런스는 "This View supports zooming, scrolling, and flinging."이라고만 쓰고, beta01에서는 끝 효과를 보지 못했습니다.</p>
+      <p>리더의 플링이 끝에 닿으면 남은 속도로 문서를 늘였다가 스프링으로 되돌리게 했고, 1.3.2에서는 손가락으로 끝을 당겨도 늘어나게 했습니다.</p>
+      <h3>손가락 드래그는 1.3.0부터 세 군데서 끊겼다</h3>
+      <p>10월 27일 운영자는 "손가락으로 밀어올리고 내릴 때 뚝뚝 끊어진다, 24일 버전도 똑같다"고 했습니다. 1.3.1·1.3.2 QA는 직선 등속 <code>adb input swipe</code>로 재서 손가락 드래그를 재현하지 못했습니다. 가속하는 주입으로 다시 재자 세 군데가 나왔고, 셋 다 1.3.0부터 있었습니다.</p>
+      <ul><li>드래그 시작: 멈춘 문서가 슬롭까지 안 움직이다 한 프레임에 슬롭만큼 옮겨 갔습니다.</li><li>손을 놓을 때: 플랫폼 <code>OverScroller</code>(S20 One UI)가 손을 놓은 속도의 절반쯤으로 출발해 몇 프레임에 걸쳐 따라잡았습니다.</li><li>쉬었다 놓을 때: Android 13의 속도 추적기가 손을 놓는 이벤트를 보지 않아 끌던 속도를 돌려줬습니다.</li></ul>
+      <p>원인은 앞의 <code>scrollY</code> 로그 빌드로 확정했습니다. 수정판은 슬롭을 넘는 순간 리더가 드래그를 가져와 넘은 부분부터 1:1로 따라가고, 손을 놓은 속도로 출발해 줄기만 하는 감쇠 곡선으로 플링하며, 마지막 이동 뒤 40 ms가 지나 놓으면 플링하지 않습니다.</p>
+      <p>이 수정에서도 에이전트의 첫 빌드가 틀렸습니다. 취소를 받은 <code>PdfView</code>가 부모에게 터치 가로채기를 다시 허락해서, 드래그가 획마다 3~10 px만 움직였습니다. 출시 전 기기 측정에서 잡혔고, 리더가 그 순간 부모를 다시 막게 고쳤습니다.</p>
+    </section>
+    <aside class="ax-cta ax-cta--inline"><p>이 글과 비슷한 문제를 겪고 있다면 메일로 상황을 알려 주세요. 읽고 답하겠습니다. <a href="mailto:sugarmount21@gmail.com?subject=%5BAX%20%EB%85%B8%ED%8A%B8%5D%20%EC%95%88%EB%93%9C%EB%A1%9C%EC%9D%B4%EB%93%9C%20PDF%20%EC%8A%A4%ED%81%AC%EB%A1%A4%20%EB%81%8A%EA%B9%80%2C%20%ED%94%84%EB%A0%88%EC%9E%84%20%ED%86%B5%EA%B3%84%EB%8A%94%20%EC%A0%95%EC%83%81">메일로 문의하기</a></p></aside>
+    <section aria-labelledby="rejected">
+      <h2 id="rejected">버린 방법</h2>
+      <div class="table-wrap"><table><thead><tr><th>방법</th><th>결과</th><th>버린 이유</th></tr></thead><tbody><tr><td>gfxinfo와 히치·멈춤 지표로만 판정</td><td>10-23 지표에 재플링 끊김이 안 잡힘</td><td>위치와 속도가 갑자기 바뀌는 끊김은 프레임 누락이 아님</td></tr><tr><td><code>adb input swipe</code> 주입</td><td>호출마다 프로세스를 새로 띄워 두 번째 터치 시점을 못 맞춤</td><td>직선 등속이라 손가락 드래그 끊김도 놓침(1.3.1·1.3.2 QA)</td></tr><tr><td>터치스크린 장치 파일에 직접 쓰기</td><td>S20·S21에서 SELinux가 막음</td><td>-</td></tr><tr><td>Surface에서 onClick만 빼기</td><td>연 직후 8번 모두 0 px</td><td>Surface가 터치를 계속 막음</td></tr><tr><td>단순 지수 감쇠 플링</td><td>거리가 31% 길어짐</td><td>끝에서 몇 초 동안 기어감</td></tr></tbody></table></div>
+    </section>
+    <section aria-labelledby="check">
+      <h2 id="check">자기 앱에서 원인을 가르는 순서</h2>
+      <figure class="ax-fig"><img src="https://sugarmount21.com/assets/ax/pdf-scroll-stutter-measure-1-ko.webp" width="1200" height="795" alt="단계 그림: 프레임 통계 확인, 겹친 UI 위와 300 px 위 스와이프 비교, 두 번째 플릭의 50 ms 감속 비율 0.25 기준, 문서 끝 한 프레임 정지 확인, 드래그 첫 프레임 확인, 손을 놓은 프레임과 뒤 3프레임 합을 RecyclerView와 비교" loading="lazy"><figcaption>프레임 통계가 낮으면 겹친 UI, 두 번째 플릭, 문서 끝, 손가락 밀기 순서로 위치를 측정합니다.</figcaption></figure>
+      <ol class="steps"><li><p>릴리스 빌드에서 <code>adb shell dumpsys gfxinfo &lt;패키지&gt;</code>로 느린 프레임 비율과 p99를 봅니다. 높으면 렌더링부터 고치고, 낮은데 끊긴다는 말이 계속되면 위치를 측정합니다.</p></li><li><p>위치를 색 띠로 새긴 테스트 문서를 <code>adb shell screenrecord</code>로 녹화해 프레임마다 위치를 읽거나, 코드를 고칠 수 있으면 디버그 빌드에서 그릴 때마다 <code>scrollY</code>를 로그로 기록합니다. 속도가 갑자기 바뀌는 자리를 찾습니다.</p></li><li><p>겹친 UI부터 봅니다. 같은 스와이프를 쪽 번호나 안내 메시지 같은 UI 위와 300 px 위에서 시작해 이동 거리를 비교하고, 0 px면 그 UI가 터치를 먹는 것입니다.</p></li><li><p>플링 중 두 번째 터치를 봅니다. 시점을 맞춘 주입으로 0.15·0.3·0.5초 뒤 같은 방향으로 다시 플릭하고, 50 ms 최대 감속 비율이 0.25를 크게 넘는지 봅니다.</p></li><li><p>짧은 문서를 연달아 플릭해 끝까지 보냅니다. 한 프레임에 멈추면 끝 효과가 없는 것입니다.</p></li><li><p>드래그 첫 4프레임 이동과 300 ms 쉬었다 놓은 뒤 미끄러짐을 보고, 손을 놓은 프레임과 뒤 3프레임 합은 같은 주입의 RecyclerView 화면과 비교합니다.</p></li></ol>
+    </section>
+    <section aria-labelledby="limits">
+      <h2 id="limits">이 방법이 안 맞는 경우와 아직 모르는 것</h2>
+      <p>끝 정지는 RecyclerView처럼 오버스크롤을 이미 가진 컨테이너에는 해당하지 않고, <code>PdfView</code>처럼 스크롤을 직접 구현한 뷰에서 나옵니다. 확대한 상태의 좌우 끝과 마우스 휠 스크롤에는 아직 늘어남이 없습니다.</p>
+      <p>수정은 beta01의 내부 동작 두 가지에 기대고 있습니다. 취소 뒤 부모 가로채기가 풀리는 것과, 더 스크롤할 수 있는지 알려 주는 <code>canScrollVertically</code>가 <code>PdfView</code>에서 마지막 화면을 잘못 계산하는 것입니다. 12월 7일 기준 androidx.pdf 최신판도 1.0.0-beta01(2026-08-26)이지만, 바로 앞 alpha19 릴리스 노트에 쪽 가장자리의 가로 스크롤 터치 가로채기 수정(b/505645009)이 있을 만큼 이 부분은 바뀌어 왔습니다. 판을 올리면 위 순서를 다시 돌려야 합니다.</p>
+      <p>10월 24일 이후 재플링·드래그 수치는 8 ms 간격 주입 터치로, 알약·끝 늘어남 수치는 <code>adb input swipe</code>로 측정했고, 운영자의 기기(S23)와 실제 손가락으로는 확인하지 않았습니다. S21 120 Hz에서 드래그 중 vsync가 가끔 하나씩 빠지는 것도 그대로 남아 있습니다.</p>
+      <p>같은 한글뷰어 슈가독의 PDF 쪽 다른 사고는 <a href="https://sugarmount21.com/ax/androidx-pdf-isolated-process/">androidx.pdf 격리 프로세스의 함정</a>에 적었습니다.</p>
+    </section>
+    <aside class="ax-cta" aria-labelledby="ax-cta-h"><p class="ax-cta-title" id="ax-cta-h">질문, 상담, 협업 문의</p><p>이 글에 대한 질문, 앱 개발이나 Claude Code 같은 AI 에이전트 도입 상담, 협업 제안을 메일로 보내 주세요.</p><p><a class="button" href="mailto:sugarmount21@gmail.com?subject=%5BAX%20%EB%85%B8%ED%8A%B8%5D%20%EC%95%88%EB%93%9C%EB%A1%9C%EC%9D%B4%EB%93%9C%20PDF%20%EC%8A%A4%ED%81%AC%EB%A1%A4%20%EB%81%8A%EA%B9%80%2C%20%ED%94%84%EB%A0%88%EC%9E%84%20%ED%86%B5%EA%B3%84%EB%8A%94%20%EC%A0%95%EC%83%81">메일로 문의하기</a> <span class="muted">sugarmount21@gmail.com</span> · <a href="https://sugarmount21.com/ax/rss.xml">RSS 구독</a></p></aside>
+    <section aria-labelledby="faq">
+    <h2 id="faq">자주 묻는 질문</h2>
+    <div class="faq"><details><summary>안드로이드 PDF 스크롤이 끊기는데 gfxinfo는 정상이면 무엇을 재야 하나요?</summary><div><p>문서 위치를 프레임마다 재야 합니다. 위치를 새긴 테스트 문서를 화면 녹화로 읽거나 그릴 때의 scrollY를 로그로 남기면, 프레임은 제때 그려졌는데 문서가 멈추거나 튀는 자리가 속도 그래프에 나옵니다.</p></div></details><details><summary>androidx.pdf PdfView는 문서 끝에서 늘어나는 효과가 있나요?</summary><div><p>1.0.0-beta01에서는 보지 못했습니다. 레퍼런스도 확대·스크롤·플링 지원만 적고 있어서, 한글뷰어 슈가독은 리더 쪽에서 끝 늘어남을 직접 그립니다.</p></div></details></div>
+    </section>
+    <p class="note">기준일 2026-12-07. 한글뷰어 슈가독 저장소 커밋 기록(2026-10-23~27, 1.3.1~1.3.3)과 QA 기록(S21·S20 minified release), androidx.pdf PdfView 레퍼런스와 릴리스 노트, Android 개발자 문서의 스크롤 제스처 가이드.</p>
+    <p class="muted">이 글은 SugarMount가 직접 측정한 값으로 쓰고, 초안 작성에 AI 코딩 에이전트를 썼습니다.</p>
+    <section aria-labelledby="ax-related-heading">
+      <h2 id="ax-related-heading">다른 AX 노트</h2>
+      <ul>
+        <li><a href="https://sugarmount21.com/ax/compose-korean-line-break/">Compose 한글 줄바꿈은 음절에서 끊기고, &#x27;R/u/l/e&#x27; 세로 깨짐은 Row 측정 순서 탓이었다</a></li>
+        <li><a href="https://sugarmount21.com/ax/string-version-compare/">&quot;6.7&quot; &lt; &quot;6.11&quot;이 거짓이라 콘텐츠 갱신이 멈췄다: 6.2~6.9 기기만 막힌 Remote Config 버전 비교</a></li>
+        <li><a href="https://sugarmount21.com/ax/android-assets-gz-suffix/">Android assets를 미리 gzip한 실측: APK 이득은 0, .pack.gz는 .pack이 되어 FileNotFoundException</a></li>
+        <li><a href="https://sugarmount21.com/ax/hwpx-octet-stream-intent-filter/">안드로이드에서 HWPX는 octet-stream으로도 온다: 보낸 앱별 인텐트 18행과 intent-filter 설계</a></li>
+        <li><a href="https://sugarmount21.com/ax/hwp-hancom-resave-check/">고친 HWP 7개 한컴 호환성 테스트: 열기 7/7, 다른 이름으로 저장은 로그인 뒤 2/2</a></li>
+        <li><a href="https://sugarmount21.com/ax/co-authored-by-trailer-audit/">Co-Authored-By 트레일러 없는 커밋, 확인한 29개 중 26개는 에이전트가 만들었다</a></li>
+      </ul>
+      <p><a href="https://sugarmount21.com/ax/topic/android/">Android 개발 글 전체 보기</a> · <a href="https://sugarmount21.com/ax/">AX 노트 전체 보기</a></p>
+    </section>]]></description>
+    <pubDate>Tue, 15 Dec 2026 09:00:00 +0900</pubDate>
+  </item>
   <item>
     <title>앱 오프닝 광고, 요청 2배에 노출은 그대로 – SugarMount</title>
     <link>https://sugarmount21.com/ax/app-open-ad-lifecycle/</link>
@@ -1393,8 +1481,8 @@ adb -s emulator-5554 logcat -d -b crash</code></pre>
         <li><a href="https://sugarmount21.com/ax/integration-review-defects/">브랜치마다 AI 리뷰를 통과해도 합친 코드에는 결함이 남습니다: 통합 리뷰가 찾은 12건</a></li>
         <li><a href="https://sugarmount21.com/ax/windows-harness-claude-code-install/">클로드 코드 윈도우 설치: Git부터 첫 실행까지</a></li>
         <li><a href="https://sugarmount21.com/ax/co-authored-by-trailer-audit/">Co-Authored-By 트레일러 없는 커밋, 확인한 29개 중 26개는 에이전트가 만들었다</a></li>
+        <li><a href="https://sugarmount21.com/ax/pdf-scroll-stutter-measure/">안드로이드 PDF 스크롤 끊김, 프레임 통계는 정상</a></li>
         <li><a href="https://sugarmount21.com/ax/hwp-hancom-resave-check/">고친 HWP 7개 한컴 호환성 테스트: 열기 7/7, 다른 이름으로 저장은 로그인 뒤 2/2</a></li>
-        <li><a href="https://sugarmount21.com/ax/android-assets-gz-suffix/">Android assets를 미리 gzip한 실측: APK 이득은 0, .pack.gz는 .pack이 되어 FileNotFoundException</a></li>
       </ul>
       <p><a href="https://sugarmount21.com/ax/topic/workflow/">에이전트와 일하는 법 글 전체 보기</a> · <a href="https://sugarmount21.com/ax/">AX 노트 전체 보기</a></p>
     </section>]]></description>
@@ -2837,8 +2925,8 @@ assertTrue(gz.isEmpty(), "aapt renames these on install: $gz")</code></pre>
       <ul>
         <li><a href="https://sugarmount21.com/ax/android7-java-time-crash/">Android 7에서만 실행 즉시 꺼지던 크래시: java.time 한 줄과 NewApi 린트 게이트</a></li>
         <li><a href="https://sugarmount21.com/ax/hwpx-octet-stream-intent-filter/">안드로이드에서 HWPX는 octet-stream으로도 온다: 보낸 앱별 인텐트 18행과 intent-filter 설계</a></li>
+        <li><a href="https://sugarmount21.com/ax/pdf-scroll-stutter-measure/">안드로이드 PDF 스크롤 끊김, 프레임 통계는 정상</a></li>
         <li><a href="https://sugarmount21.com/ax/string-version-compare/">&quot;6.7&quot; &lt; &quot;6.11&quot;이 거짓이라 콘텐츠 갱신이 멈췄다: 6.2~6.9 기기만 막힌 Remote Config 버전 비교</a></li>
-        <li><a href="https://sugarmount21.com/ax/llm-explain-cost-limits/">맞춤법 앱에 처음 LLM을 붙였다: &#x27;왜 틀렸나요?&#x27;의 비용, 모델 평가, 한도 설계</a></li>
         <li><a href="https://sugarmount21.com/ax/realism-score-not-3d/">AI 에이전트 완료 보고 검증: 95.2%가 러너에서 안 나온 이유</a></li>
         <li><a href="https://sugarmount21.com/ax/subscription-details-94-percent/">&#x27;한 달째 일시적인 오류&#x27;라는 리뷰: 상품을 기다리지 않던 구독 상세 화면, 16명 중 1명만 결제를 시작했다</a></li>
       </ul>
@@ -2955,7 +3043,7 @@ if (res[0].infoVersion &lt; infoVer || res[0].clipVersion &lt; clipVer) {
       <h2 id="ax-related-heading">다른 AX 노트</h2>
       <ul>
         <li><a href="https://sugarmount21.com/ax/llm-explain-cost-limits/">맞춤법 앱에 처음 LLM을 붙였다: &#x27;왜 틀렸나요?&#x27;의 비용, 모델 평가, 한도 설계</a></li>
-        <li><a href="https://sugarmount21.com/ax/wsl-to-windows-claude-code/">클로드 코드 WSL vs 윈도우 네이티브: 옮겨 보고 달라진 것</a></li>
+        <li><a href="https://sugarmount21.com/ax/pdf-scroll-stutter-measure/">안드로이드 PDF 스크롤 끊김, 프레임 통계는 정상</a></li>
       </ul>
       <p><a href="https://sugarmount21.com/ax/">AX 노트 전체 보기</a></p>
     </section>]]></description>
@@ -3201,7 +3289,7 @@ lifecycleScope.launch {
         <li><a href="https://sugarmount21.com/ax/android7-java-time-crash/">Android 7에서만 실행 즉시 꺼지던 크래시: java.time 한 줄과 NewApi 린트 게이트</a></li>
         <li><a href="https://sugarmount21.com/ax/compose-korean-line-break/">Compose 한글 줄바꿈은 음절에서 끊기고, &#x27;R/u/l/e&#x27; 세로 깨짐은 Row 측정 순서 탓이었다</a></li>
         <li><a href="https://sugarmount21.com/ax/jpeg-target-size-search/">JPEG를 용량 상한에 맞추는 법: 품질 이분 탐색, 긴 변 예측, 마지막에 원본과 비교</a></li>
-        <li><a href="https://sugarmount21.com/ax/android-assets-gz-suffix/">Android assets를 미리 gzip한 실측: APK 이득은 0, .pack.gz는 .pack이 되어 FileNotFoundException</a></li>
+        <li><a href="https://sugarmount21.com/ax/pdf-scroll-stutter-measure/">안드로이드 PDF 스크롤 끊김, 프레임 통계는 정상</a></li>
         <li><a href="https://sugarmount21.com/ax/interstitial-frequency-timeline/">전면 광고 빈도를 기기 타임라인으로 정했다: 안내 퍼즐은 세지 않는다</a></li>
         <li><a href="https://sugarmount21.com/ax/secrets-three-layers/">AI 코딩 에이전트에게서 비밀값 지키기: 채팅, 로그, 토큰 권한에 거는 같은 규칙</a></li>
       </ul>
@@ -3330,8 +3418,8 @@ const gaps = await agent(CTX + CHECKLIST + final + dossier, { schema: CRIT })</c
     <section aria-labelledby="ax-related-heading">
       <h2 id="ax-related-heading">다른 AX 노트</h2>
       <ul>
+        <li><a href="https://sugarmount21.com/ax/pdf-scroll-stutter-measure/">안드로이드 PDF 스크롤 끊김, 프레임 통계는 정상</a></li>
         <li><a href="https://sugarmount21.com/ax/windows-harness-claude-code-install/">클로드 코드 윈도우 설치: Git부터 첫 실행까지</a></li>
-        <li><a href="https://sugarmount21.com/ax/interstitial-frequency-timeline/">전면 광고 빈도를 기기 타임라인으로 정했다: 안내 퍼즐은 세지 않는다</a></li>
       </ul>
       <p><a href="https://sugarmount21.com/ax/">AX 노트 전체 보기</a></p>
     </section>]]></description>
@@ -4331,7 +4419,7 @@ font.save(dst)</code></pre>
         <li><a href="https://sugarmount21.com/ax/jpeg-target-size-search/">JPEG를 용량 상한에 맞추는 법: 품질 이분 탐색, 긴 변 예측, 마지막에 원본과 비교</a></li>
         <li><a href="https://sugarmount21.com/ax/compose-korean-line-break/">Compose 한글 줄바꿈은 음절에서 끊기고, &#x27;R/u/l/e&#x27; 세로 깨짐은 Row 측정 순서 탓이었다</a></li>
         <li><a href="https://sugarmount21.com/ax/hwpx-octet-stream-intent-filter/">안드로이드에서 HWPX는 octet-stream으로도 온다: 보낸 앱별 인텐트 18행과 intent-filter 설계</a></li>
-        <li><a href="https://sugarmount21.com/ax/ndk-16kb-page-blue-tint/">Android 16KB 페이지 대응, NDK를 올리기 전에 링커 플래그부터: NDK 27·29의 파란 색조</a></li>
+        <li><a href="https://sugarmount21.com/ax/pdf-scroll-stutter-measure/">안드로이드 PDF 스크롤 끊김, 프레임 통계는 정상</a></li>
         <li><a href="https://sugarmount21.com/ax/windows-harness-claude-code-install/">클로드 코드 윈도우 설치: Git부터 첫 실행까지</a></li>
         <li><a href="https://sugarmount21.com/ax/wsl-to-windows-claude-code/">클로드 코드 WSL vs 윈도우 네이티브: 옮겨 보고 달라진 것</a></li>
       </ul>
@@ -4643,8 +4731,8 @@ Mem:              13           8           2           0           2           4
     <section aria-labelledby="ax-related-heading">
       <h2 id="ax-related-heading">다른 AX 노트</h2>
       <ul>
+        <li><a href="https://sugarmount21.com/ax/pdf-scroll-stutter-measure/">안드로이드 PDF 스크롤 끊김, 프레임 통계는 정상</a></li>
         <li><a href="https://sugarmount21.com/ax/hwp-hancom-resave-check/">고친 HWP 7개 한컴 호환성 테스트: 열기 7/7, 다른 이름으로 저장은 로그인 뒤 2/2</a></li>
-        <li><a href="https://sugarmount21.com/ax/co-authored-by-trailer-audit/">Co-Authored-By 트레일러 없는 커밋, 확인한 29개 중 26개는 에이전트가 만들었다</a></li>
       </ul>
       <p><a href="https://sugarmount21.com/ax/">AX 노트 전체 보기</a></p>
     </section>]]></description>
@@ -5361,8 +5449,8 @@ done</code></pre>
     <section aria-labelledby="ax-related-heading">
       <h2 id="ax-related-heading">다른 AX 노트</h2>
       <ul>
+        <li><a href="https://sugarmount21.com/ax/pdf-scroll-stutter-measure/">안드로이드 PDF 스크롤 끊김, 프레임 통계는 정상</a></li>
         <li><a href="https://sugarmount21.com/ax/app-open-ad-lifecycle/">앱 오프닝 광고, 요청 2배에 노출은 그대로</a></li>
-        <li><a href="https://sugarmount21.com/ax/string-version-compare/">&quot;6.7&quot; &lt; &quot;6.11&quot;이 거짓이라 콘텐츠 갱신이 멈췄다: 6.2~6.9 기기만 막힌 Remote Config 버전 비교</a></li>
       </ul>
       <p><a href="https://sugarmount21.com/ax/">AX 노트 전체 보기</a></p>
     </section>]]></description>
@@ -6983,100 +7071,6 @@ done</code></pre>
       <h2 id="app">생생카드 앱 정보</h2>
       <p>설날·추석·크리스마스 카드 그림에 직접 쓴 인사말을 얹어 카카오톡이나 문자로 보내는 Android 앱이에요. 카드 그림은 앱에 들어 있고, 계정 없이 써요. 앱은 한국어로 되어 있어요.</p>
       <div class="actions"><a class="button play-badge" href="https://play.google.com/store/apps/details?id=com.sugarmount.sugarcard&amp;referrer=utm_source%3Dsugarmount21.com%26utm_medium%3Dhowto%26utm_campaign%3Dsugarcard&amp;hl=ko" rel="noopener">생생카드 Google Play에서 받기</a><a class="button button--outline" href="https://sugarmount21.com/apps/sugarcard/">생생카드 앱 소개</a></div>
-    </section>]]></description>
-    <pubDate>Sun, 18 Oct 2026 09:00:00 +0900</pubDate>
-  </item>
-  <item>
-    <title>맞춤법 검사기 글자 수 제한, 휴대폰으로 긴 글 검사 – SugarMount</title>
-    <link>https://sugarmount21.com/apps/sugarspeller/long-text-check/</link>
-    <guid isPermaLink="true">https://sugarmount21.com/apps/sugarspeller/long-text-check/</guid>
-    <description><![CDATA[<section class="hero">
-      <span class="eyebrow">도움말 · Android</span>
-      <h1>맞춤법 검사기 글자 수 제한, 휴대폰으로 긴 글 검사</h1>
-      <p class="lead">웹 맞춤법 검사기는 한 번에 300~1,000자까지만 받아요. 휴대폰에서는 한글 띄어쓰기 앱으로 무료 3,000자, 구독하면 7,000자까지 한 번에 검사해요.</p>
-      <p class="note">이 글은 SugarMount가 만든 Android 앱 '한글 띄어쓰기'(SugarSpeller) 1.6.031 소스를 기준으로 써요. 글자 수 제한이 아예 없는 방법은 아니에요. 7,000자가 넘는 글은 나눠서 검사해야 해요.</p>
-    </section>
-    <section aria-labelledby="without-app">
-      <h2 id="without-app">앱 없이 하는 방법과 한계</h2>
-      <p>가장 흔한 방법은 포털의 웹 맞춤법 검사기예요. 2026년 10월 18일에 확인했을 때 네이버 검색 결과의 맞춤법 검사기 입력 칸에는 <strong>0/300자</strong>, 다음 맞춤법 검사기 페이지에는 <strong>0/1000자</strong> 표시가 있었어요. 글자 수는 공백도 함께 세요.</p>
-      <ul>
-        <li><strong>긴 글은 여러 번 나눠 붙여 넣어야 해요.</strong> 2,000자 자기소개서라면 300자 검사기에서는 7번, 1,000자 검사기에서는 2번에 나눠야 해요. 문단 중간에서 끊으면 앞뒤 문맥이 잘려 띄어쓰기 판단이 달라질 수 있어요.</li>
-        <li><strong>고친 결과를 다시 이어 붙여야 해요.</strong> 나눠서 검사했으면 교정문을 순서대로 모아 붙이는 일도 직접 해야 해요.</li>
-        <li><strong>PC에서는 편하지만 휴대폰에서는 번거로워요.</strong> 작은 화면에서 긴 글을 선택하고 나누는 일이 가장 손이 많이 가요.</li>
-      </ul>
-      <p>띄어쓰기를 직접 점검할 때는 한글 맞춤법의 기본 원칙을 기억해 두면 좋아요. 국립국어원 한글 맞춤법 제1장 총칙은 이렇게 정하고 있어요.</p>
-      <blockquote cite="https://korean.go.kr/kornorms/regltn/regltnView.do?regltn_code=0001&amp;regltn_no=2"><p>"문장의 각 단어는 띄어 씀을 원칙으로 한다."</p></blockquote>
-      <p class="muted">출처: <a href="https://korean.go.kr/kornorms/regltn/regltnView.do?regltn_code=0001&amp;regltn_no=2" rel="noopener">국립국어원 한국어 어문 규범, 한글 맞춤법 제1장 제2항</a></p>
-    </section>
-    <section aria-labelledby="app-steps">
-      <h2 id="app-steps">한글 띄어쓰기 앱으로 긴 글 검사하기</h2>
-      <ol class="steps">
-        <li><strong>글 넣기</strong> — 앱 아래쪽 입력 칸에 글을 붙여 넣거나, 메모·카카오톡 같은 다른 앱의 <strong>공유</strong> 메뉴에서 <strong>한글 띄어쓰기</strong>를 골라요. 공유로 받은 글은 바로 검사하지 않고 입력 칸에 먼저 들어가요.</li>
-        <li><strong>글자 수 확인</strong> — 입력하는 동안 '1234/3000'처럼 지금 글자 수와 한도가 보여요. 한도를 넘는 뒷부분은 입력 칸에 들어가지 않으니, 숫자가 한도와 같다면 글이 잘린 거예요. 남은 부분은 따로 검사하세요.</li>
-        <li><strong>검사 보내기</strong> — 보내기 버튼을 누르면 앱이 글을 300자 안팎의 조각으로 나눠 검사하고, 결과를 한 글로 다시 합쳐 보여 줘요. 조각은 공백·마침표·줄바꿈 자리에서 끊어요.
-          <figure><img src="https://sugarmount21.com/assets/apps/sugarspeller/long-text-check-1-ko.webp" width="360" height="763" loading="lazy" alt="한글 띄어쓰기 앱에서 문장을 검사하면 고친 부분이 빨간 밑줄로 표시되고, 아래에 맞춤법 오류 수와 단어·글자·문장·공백 수가 나와요."></figure></li>
-        <li><strong>고친 부분 확인</strong> — 밑줄 친 부분을 누르면 원문과 교정이 나란히 나와요. <strong>왜 틀렸나요?</strong>를 누르면 틀린 이유를 AI가 짧게 설명해 줘요.
-          <figure><img src="https://sugarmount21.com/assets/apps/sugarspeller/long-text-check-2-ko.webp" width="360" height="763" loading="lazy" alt="고친 부분을 누르면 '이렇게 고쳤어요' 창에 원문 '어떻해 할지'와 교정 '어떻게 할지', 그리고 틀린 이유 설명이 나와요."></figure></li>
-        <li><strong>복사하거나 공유하기</strong> — 결과 아래 복사·공유 버튼으로 교정문을 원래 쓰던 곳에 옮겨요.</li>
-      </ol>
-      <p class="muted">화면: Galaxy S21 실기기, 한글 띄어쓰기 1.6.025, 2026년 10월 1일 캡처(위쪽 상태 표시줄은 잘라 냈어요). 글자 수 한도와 조각 크기는 1.6.031 소스에서 확인했어요. 메뉴 모양은 버전에 따라 조금 다를 수 있어요.</p>
-    </section>
-    <section aria-labelledby="limits-table">
-      <h2 id="limits-table">한 번에 검사하는 글자 수 비교</h2>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th scope="col">방법</th><th scope="col">한 번에</th><th scope="col">2,000자 글이라면</th><th scope="col">비용</th><th scope="col">이럴 때 쓰세요</th></tr></thead>
-          <tbody>
-            <tr><th scope="row">웹 검사기(검색 결과 화면)</th><td>300자</td><td>7번 나눠 검사</td><td>무료</td><td>한두 문장만 빠르게 볼 때</td></tr>
-            <tr><th scope="row">웹 검사기(사전 페이지)</th><td>1,000자</td><td>2번 나눠 검사</td><td>무료</td><td>PC에서 중간 길이 글을 볼 때</td></tr>
-            <tr><th scope="row">한글 띄어쓰기 무료</th><td>3,000자</td><td>한 번에</td><td>무료(광고 있음)</td><td>휴대폰에서 자기소개서 한 문항을 통째로 볼 때</td></tr>
-            <tr><th scope="row">한글 띄어쓰기 기본 구독</th><td>4,000자</td><td>한 번에</td><td>유료(배너 광고 있음)</td><td>3,000자를 조금 넘는 글을 자주 볼 때</td></tr>
-            <tr><th scope="row">한글 띄어쓰기 고급 구독</th><td>7,000자</td><td>한 번에</td><td>유료(광고 없음)</td><td>여러 문항을 한꺼번에 볼 때</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <p><strong>판정:</strong> 3,000자 이하 글을 휴대폰에서 검사한다면 앱 무료판으로 충분해요. 그보다 길면 문항별로 나눠 무료로 검사하거나, 자주 쓴다면 구독을 고르세요. 한두 문장이라면 앱을 깔 필요 없이 웹 검사기로 충분해요.</p>
-    </section>
-    <section aria-labelledby="limits">
-      <h2 id="limits">안 될 때와 한계</h2>
-      <ul>
-        <li><strong>글자 수 제한이 없는 건 아니에요.</strong> 무료 3,000자, 기본 4,000자, 고급 7,000자예요. 공백과 줄바꿈도 한 글자로 세요.</li>
-        <li><strong>인터넷이 필요해요.</strong> 앱이 직접 맞춤법을 판단하지 않고, 글을 네이버 또는 다음(카카오) 맞춤법 검사기로 보내 결과를 받아 와요. 어느 쪽을 쓸지는 앱 설정 서버가 정하고, 한쪽이 실패하면 다른 쪽으로 한 번 더 시도해요.</li>
-        <li><strong>오래 걸리면 실패로 알려요.</strong> 30초 안에 모든 조각의 결과가 오지 않으면 검사를 멈추고 다시 시도하라고 알려 줘요.</li>
-        <li><strong>공유로 넘긴 글은 줄바꿈이 사라져요.</strong> 공유 메뉴로 받은 글은 연속된 공백과 줄바꿈을 공백 하나로 합쳐요. 문단 구분이 중요하면 입력 칸에 직접 붙여 넣으세요.</li>
-        <li><strong>글자를 선택해 고르는 메뉴는 짧은 글용이에요.</strong> 다른 앱에서 글자를 길게 눌러 <strong>맞춤법 검사</strong>를 고르면 300자까지는 작은 창에서 바로 검사하고, 그보다 긴 글은 앱 본화면으로 넘겨요.</li>
-        <li><strong>검사기가 고치는 범위까지만 고쳐요.</strong> 문장이 어색한지, 내용이 맞는지는 봐 주지 않아요. 제출 전에는 한 번 소리 내 읽어 보세요.</li>
-      </ul>
-    </section>
-    <section aria-labelledby="privacy">
-      <h2 id="privacy">글은 어디로 가나요</h2>
-      <p>검사할 글은 검사를 위해 네이버 또는 다음(카카오) 맞춤법 검사기로 보내요. <strong>왜 틀렸나요?</strong>를 누를 때만 그 부분의 원래 어절과 고친 어절, 오류 종류가 SugarMount 서버(Google Firebase)를 거쳐 Google Vertex AI로 가요. 앞뒤 문장은 보내지 않아요. 자기소개서처럼 개인 정보가 들어간 글이라면 이 점을 알고 쓰세요. 자세한 내용은 <a href="https://sugarmount21.com/privacy/sugarspeller/">한글 띄어쓰기 개인정보처리방침</a>에 있어요.</p>
-      <p>글자를 선택해 고르는 메뉴는 Android가 앱에 텍스트 처리를 맡기는 표준 기능이에요. Android 개발자 문서는 이렇게 설명해요.</p>
-      <blockquote cite="https://developer.android.com/reference/android/content/Intent#ACTION_PROCESS_TEXT" lang="en"><p>"Activity Action: Process a piece of text."</p></blockquote>
-      <p class="muted">선택한 글 한 토막을 앱이 처리하도록 넘기는 동작이라는 뜻이에요. 출처: <a href="https://developer.android.com/reference/android/content/Intent#ACTION_PROCESS_TEXT" rel="noopener">Android Developers, Intent.ACTION_PROCESS_TEXT</a></p>
-    </section>
-    <section aria-labelledby="faq">
-      <h2 id="faq">자주 묻는 질문</h2>
-      <div class="faq">
-        <details><summary>글자 수 제한이 없는 맞춤법 검사기가 있나요?</summary><div><p>한글 띄어쓰기도 제한이 있어요. 무료 3,000자, 기본 구독 4,000자, 고급 구독 7,000자예요. 그보다 긴 글은 문단이나 문항 단위로 나눠 검사하세요.</p></div></details>
-        <details><summary>공백도 글자 수에 들어가나요?</summary><div><p>네. 앱의 글자 수 표시와 한도는 공백과 줄바꿈을 포함해 세요. 자기소개서의 '공백 제외' 글자 수와는 다를 수 있어요.</p></div></details>
-        <details><summary>3,000자를 넘게 붙여 넣으면 어떻게 되나요?</summary><div><p>한도를 넘는 뒷부분은 입력 칸에 들어가지 않아요. 글자 수 표시가 '3000/3000'이라면 잘린 것이니, 남은 부분을 따로 붙여 넣어 검사하세요.</p></div></details>
-        <details><summary>검사한 글이 저장되나요?</summary><div><p>검사한 원문과 교정문은 휴대폰 안의 검사 기록에 남아요. 기록을 남기고 싶지 않으면 '검사 기록 남기기' 설정을 끄면 돼요. 끈 뒤에 검사한 글은 기록되지 않아요.</p></div></details>
-        <details><summary>계정을 만들어야 하나요?</summary><div><p>아니요. 회원가입 없이 써요. 다만 검사는 인터넷이 연결돼 있어야 해요.</p></div></details>
-      </div>
-    </section>
-    <section aria-labelledby="related">
-      <h2 id="related">관련 글</h2>
-      <ul>
-        <li><a href="https://sugarmount21.com/apps/doc-viewer/hwp-to-pdf/">핸드폰에서 HWP 한글 파일을 PDF로 저장하는 법</a></li>
-        <li><a href="https://sugarmount21.com/apps/doc-viewer/hwpx-open/">휴대폰에서 HWPX 파일이 안 열릴 때</a></li>
-        <li><a href="https://sugarmount21.com/apps/image-compress/id-photo-size/">갤럭시에서 증명사진 용량 줄이는 법</a></li>
-      </ul>
-    </section>
-    <section aria-labelledby="app">
-      <h2 id="app">한글 띄어쓰기 앱 정보</h2>
-      <p>글을 붙여 넣거나, 다른 앱에서 공유하거나, 글자를 선택해 메뉴에서 고르면 맞춤법과 띄어쓰기를 한 번에 고쳐 주는 Android 앱이에요. 무료로 한 번에 3,000자까지 검사해요.</p>
-      <div class="actions"><a class="button play-badge" href="https://play.google.com/store/apps/details?id=com.sugarmount.sugarspeller&amp;referrer=utm_source%3Dsugarmount21.com%26utm_medium%3Dhowto%26utm_campaign%3Dsugarspeller&amp;hl=ko" rel="noopener">한글 띄어쓰기 Google Play에서 받기</a><a class="button button--outline" href="https://sugarmount21.com/apps/sugarspeller/">한글 띄어쓰기 앱 소개</a></div>
     </section>]]></description>
     <pubDate>Sun, 18 Oct 2026 09:00:00 +0900</pubDate>
   </item>

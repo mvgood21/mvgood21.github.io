@@ -6,7 +6,95 @@
   <description>One developer ships Android apps and games on Google Play with Claude Code. Release, build, Korean text and ad problems, with causes, fixes and numbers.</description>
   <language>en</language>
   <atom:link href="https://sugarmount21.com/en/ax/rss.xml" rel="self" type="application/rss+xml"/>
-  <lastBuildDate>Sun, 13 Dec 2026 09:00:00 +0900</lastBuildDate>
+  <lastBuildDate>Tue, 15 Dec 2026 09:00:00 +0900</lastBuildDate>
+  <item>
+    <title>Android PDF fling stutter that frame stats missed – SugarMount</title>
+    <link>https://sugarmount21.com/en/ax/pdf-scroll-stutter-measure/</link>
+    <guid isPermaLink="true">https://sugarmount21.com/en/ax/pdf-scroll-stutter-measure/</guid>
+    <description><![CDATA[<section class="hero">
+    <figure class="ax-cover-art"><img src="https://sugarmount21.com/assets/ax/cover/pdf-scroll-stutter-measure-en.webp" width="1200" height="900" alt="" fetchpriority="high" decoding="async"></figure>
+      <span class="eyebrow">AX notes · Incident</span>
+      <h1>Android PDF fling stutter that frame stats missed</h1>
+      <p class="lead">With Claude Code we measured an Android PDF scroll stutter that gfxinfo called smooth; frames were on time, but the document stopped or jumped mid-gesture, for four different reasons.</p>
+      <p>On October 23 the operator reported that a 40-page PDF in our document viewer app SugarDoc (it opens HWP, the Korean word-processor format, and PDF) "stutters, then runs fine" when flicked quickly. gfxinfo on release builds for a Galaxy S21 and S20 showed 0 to 0.3% janky frames. Three more scroll reports came over the next four days, and the four causes a Claude Code agent measured and fixed were all in touch and scroll handling:</p>
+      <ul><li>A page-number badge laid over the document blocked touches to the page under it, even with no click action.</li><li>The PDF library's view threw away the remaining fling speed when a second touch landed mid-fling, and jumped in one frame.</li><li>There was no stretch effect at the end of a document, so a fast fling stopped there in a single frame.</li><li>A drag from a resting document jumped at the start, and the fling after release started at about half the release speed.</li></ul>
+      <p>If gfxinfo is normal and the stutter reports keep coming, measure the document's position, whichever library you use.</p>
+    </section>
+    <section aria-labelledby="report">
+      <h2 id="report">Day one looked only at hitches and stalls</h2>
+      <p>The first report read, roughly, "flick down and up fast and it jerks to a stop." On day one the agent measured two things. Over 40 swipes, <code>dumpsys gfxinfo</code> (Android's per-app frame timing summary) gave the S21 0.3% janky frames with a 99th-percentile frame time of 16 ms, and the S20 0% with 8 ms.</p>
+      <p>The same day it also built a test PDF that carries its own position, plus a screen-recording analysis. The metrics it read from those recordings, though, were only hitches (a frame gap longer than two vsyncs while the page moves) and stalls (no movement for 150 ms or more), and none of the eight scroll motions had either. The QA log concluded that rendering performance was not the problem; the first cause came from a separate test on the page pill. The next day's second-flick stutter didn't register on those two metrics either, so a new one was added for how sharply speed drops. The new metric was the sharpest speed drop within 50 ms divided by peak speed; letting go of a single fling produces about 0.25 on its own.</p>
+      <figure><img src="https://sugarmount21.com/assets/ax/pdf-scroll-stutter-measure-shot1-en.webp" width="1200" height="840" alt="Four panels. Right after opening, a swipe starting on the page pill moved 0 px in 8 of 8 tries with the first fix and 5,217-5,393 px after the switch to Box. For a second flick 0.15 or 0.3 s into a fling, the sharpest 50 ms speed drop on the S21 went from 0.55-0.73 to 0.10-0.17. The S20&#x27;s first drag frame went from 32 px to 2 px. The release frame plus the next three went from 385-426 px to 542-569 px, against 581 px for RecyclerView" loading="lazy"><figcaption>Redrawn from the SugarDoc QA log tables (Oct 23-27, 2026; S21 and S20 release builds).</figcaption></figure>
+    </section>
+    <section aria-labelledby="probe-pdf">
+      <h2 id="probe-pdf">A position strip, or a scrollY log</h2>
+      <p><code>make_probe_pdf.py</code> puts a 24 px colour strip in the left margin of each page of a 40-page PDF. The colour counts the absolute document position in 2 px units and splits it into 5 bits each of R, G and B, spaced 8 apart so it survives the video compression of a screen recording. Read the strip in every frame of a <code>screenrecord</code> capture and you have the document position at that moment; divide its change by the frame interval and you have speed. Cut down from <code>motion_test.py</code>, the decoding looks like this:</p>
+      <pre><code>c = frame[:, x0:x0 + 3, :].astype(int).mean(axis=1)   # mean strip colour per row
+q = np.rint(c / 8).astype(int)                          # undo the x8 spacing (0-31 per channel)
+ok = np.abs(c - q * 8).max(axis=1) &lt;= 3.2               # drop rows smeared by compression
+pos = np.where(ok, ((q[:, 0] &lt;&lt; 10) | (q[:, 1] &lt;&lt; 5) | q[:, 2]) * 2, -1)</code></pre>
+      <p>If you can change the code, a cheaper way is what the agent built on October 27: a temporary logging build (not in the shipped code) that logged <code>scrollY</code> at every draw. Its changes matched the movement read from the recordings with a median error of 0 px. Touches went in with <code>adb input swipe</code> on day one; from October 24 a small Java injector run through <code>app_process</code> sent a finger move every 8 ms, and on October 27 it gained an accelerating, hand-like path with a little jitter.</p>
+    </section>
+    <section aria-labelledby="causes">
+      <h2 id="causes">Four causes, and which metric saw them</h2>
+      <p>All numbers are from minified release builds.</p>
+      <div class="table-wrap"><table><thead><tr><th>Symptom</th><th>Frame metrics</th><th>Position or speed measurement</th><th>Fix</th><th>Before</th><th>After</th></tr></thead><tbody><tr><td>Right after opening, a flick starting on the page pill doesn't move</td><td>gfxinfo normal (0-0.3%)</td><td>(With the menu shown) about 5,370 px when started 300 px higher, 0 px on the pill (4/4)</td><td>Draw the page pill as a Box, not a Surface</td><td>0 px (first fix, onClick removed only, 8/8)</td><td>5,217-5,393 px (4/4 per phone)</td></tr><tr><td>A second same-way flick during a fling cuts the scroll</td><td>Not caught by the Oct 23 hitch and stall metrics</td><td>Sharpest 50 ms speed drop 0.55-0.73 when flicking again after 0.15 or 0.3 s (S21)</td><td>The reader runs the fling itself; a finger catch stops 40 ms later, so a catch travels 2,402-2,532 px instead of 2,085 px</td><td>0.55-0.73, 15.2k px after 0.3 s</td><td>0.10-0.17, 20.2k px</td></tr><tr><td>A short PDF stops dead at the end</td><td>Not measured</td><td>Log: a document of about 14,500 px (six screens) hit its end at 13,785 px/s and stopped in one frame</td><td>Stretch and spring back at the edge</td><td>No stretch</td><td>+90 px in 50 ms, back in about 0.53 s</td></tr><tr><td>Pushing with a finger feels jerky (S20)</td><td>Missed vsyncs about the same before and after (S21, 120 Hz)</td><td>First drag frame 32 px, then 10, 9, 10; release frame plus three frames 385-426 px; about 70 px slide after a 300 ms rest</td><td>The reader takes the drag past the slop and flings from the release speed</td><td>32 px / 385-426 px / 70 px</td><td>2 px / 542-569 px (RecyclerView, same injection: 581 px) / 0 px</td></tr></tbody></table></div>
+      <p>In the finger-drag row, before the fix, p99 frame time during a drag on the S21 at 120 Hz was 17.5 ms, and it fell to 10-11 ms after, yet the number of missed vsyncs (display refresh signals) stayed about the same.</p>
+      <h3>A Material3 Surface blocked touches even without onClick</h3>
+      <p>The page pill (the "12 / 40" badge at the bottom centre) appears for 1.5 seconds after every page change and for 3 seconds after opening a document. Flick fast and it keeps reappearing right where the thumb lands, and a flick that started on it never reached the document.</p>
+      <p>The agent's first fix was wrong. It removed <code>onClick</code> from the <code>Surface</code> that drew the pill, and right after opening, all 8 tries still moved 0 px. Only after the pill became a plain <code>Box</code> did the document move. When the user taps to show the menu, or with TalkBack on, the pill stays a button on purpose, so a flick on it is still blocked there. The next day the same cause turned up in the "continuing from page N" snackbar, which ate flicks that started on it (S21 0 px before, 6,325 px after).</p>
+      <h3>androidx.pdf beta01 cut the fling on a second touch</h3>
+      <p>On October 24 the report was, roughly, "pull it hard up or down, then do it once more the same way, and it cuts." The agent read <code>PdfView</code>'s upstream source and the beta01 bytecode to get the sequence. When a finger lands during a fling, the fling stops at once; when the finger passes the touch slop (the minimum distance that counts as a drag), the document jumps that whole distance in one frame; and on release it flings again with only the second flick's speed.</p>
+      <p>Stopping on touch is standard. The Android scrolling guide's own sample calls <code>scroller.forceFinished(true)</code> in <code>onDown</code>. What felt like a cut was the slop jump and the discarded speed after it.</p>
+      <p>A touch listener, <code>PdfFlingOwner</code>, now sits in front of <code>PdfView</code> so the reader owns the fling. On a fast drag-and-release, <code>PdfView</code> gets a cancel instead of the release, the reader flings with an <code>OverScroller</code> (the same physics <code>PdfView</code> uses), and all movement goes through <code>PdfView.scrollBy</code>. A second flick in the same direction adds the remaining speed, the way Chrome does.</p>
+      <p>On October 25 the measurement chart showed what looked like a sharp speed drop at the second flick, but the log said the document kept moving during the 100 ms the finger was down. Checking the frames, it looks like a measurement error on the chart's side.</p>
+      <h3>"It won't scroll" meant it hit the end and stopped</h3>
+      <p>On October 25 the operator said a 23-slide landscape PDF received over a messenger app "won't scroll." Two quick flicks in a row took it to the end within a second. The Android scrolling guide lists the containers with built-in overscroll (RecyclerView, ScrollView and others) and says other components need their own scrolling plus the stretch overscroll effect that Android 12 introduced. The <code>PdfView</code> reference says only "This View supports zooming, scrolling, and flinging.", and in beta01 we saw no edge effect.</p>
+      <p>When the reader's fling now hits the top or bottom, it stretches the document with the remaining speed and springs it back; 1.3.2 added the same stretch for a finger pulling at the edge.</p>
+      <h3>Finger drags had stuttered in three places since 1.3.0</h3>
+      <p>On October 27 the operator wrote that pushing the PDF up and down with a finger was jerky, and that the October 24 build was the same. QA for 1.3.1 and 1.3.2 measured with straight, constant-speed <code>adb input swipe</code> strokes, so it never reproduced the finger drag. With the accelerating injection, three spots turned up, all present since 1.3.0.</p>
+      <ul><li>Start: a resting document didn't move until the slop, then moved the whole slop in one frame.</li><li>Release: the platform <code>OverScroller</code> (S20, One UI) started the fling at about half the release speed and caught up over a few frames.</li><li>After a pause: Android 13's velocity tracker ignores the up event, so it returned the earlier drag speed.</li></ul>
+      <p>The <code>scrollY</code> logging build described above confirmed the causes. The fixed reader takes over a one-finger drag the moment it passes the slop and follows 1:1 from there, flings with a decay curve that starts at the release speed and only slows, and skips the fling when the finger rested more than 40 ms before lifting.</p>
+      <p>The agent's first build of this fix was wrong too. After receiving the cancel, <code>PdfView</code> told its parent it could intercept touches again, and drags moved only 3 to 10 px per stroke. Device measurement caught it before release, and the reader now blocks the parent again at that moment.</p>
+    </section>
+    <aside class="ax-cta ax-cta--inline"><p>Running into the same problem? Email us what you are seeing and we will reply. <a href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20Android%20PDF%20fling%20stutter%20that%20frame%20stats%20missed">Email us</a></p></aside>
+    <section aria-labelledby="rejected">
+      <h2 id="rejected">What we dropped</h2>
+      <div class="table-wrap"><table><thead><tr><th>Approach</th><th>Result</th><th>Why we dropped it</th></tr></thead><tbody><tr><td>Judge by gfxinfo and the hitch and stall metrics alone</td><td>The Oct 23 metrics missed the re-fling cut</td><td>A position or speed break is not a dropped frame</td></tr><tr><td>Inject with <code>adb input swipe</code></td><td>Starts a new process per call, so the second touch can't be timed</td><td>Straight, constant-speed strokes also missed the finger-drag stutter (1.3.1 and 1.3.2 QA)</td></tr><tr><td>Write to the touchscreen device node</td><td>Blocked by SELinux on the S20 and S21</td><td>-</td></tr><tr><td>Remove onClick from the Surface</td><td>0 px in 8 of 8 right after opening</td><td>The Surface still blocks touches</td></tr><tr><td>Plain exponential decay for the fling</td><td>Distance 31% too long</td><td>Crawls for seconds at the end</td></tr></tbody></table></div>
+    </section>
+    <section aria-labelledby="check">
+      <h2 id="check">Telling the causes apart in your own app</h2>
+      <figure class="ax-fig"><img src="https://sugarmount21.com/assets/ax/pdf-scroll-stutter-measure-1-en.webp" width="1200" height="897" alt="Steps: check frame stats, compare a swipe on the overlay with one 300 px above, check the second flick&#x27;s 50 ms speed drop against 0.25, check for a one-frame stop at the document end, check the first drag frames and compare the release frame plus the next three with RecyclerView" loading="lazy"><figcaption>When frame stats are low, measure position in this order: overlays, second flick, document end, finger drags.</figcaption></figure>
+      <ol class="steps"><li><p>On a release build, run <code>adb shell dumpsys gfxinfo &lt;package&gt;</code> and read the janky share and p99. If they are high, fix rendering first; if they are low and the reports keep coming, measure position.</p></li><li><p>Record a test document with a position strip using <code>adb shell screenrecord</code> and read the position from each frame, or, if you can change the code, log <code>scrollY</code> at every draw in a debug build. Look for sudden changes in speed.</p></li><li><p>Check overlays first. Start the same swipe on an overlay such as a page badge or snackbar and 300 px above it; if the overlay start moves 0 px, the overlay is eating the touch.</p></li><li><p>Check a second touch during a fling. With precisely timed injection, flick again the same way 0.15, 0.3 and 0.5 s later and see whether the sharpest 50 ms speed drop goes well past 0.25.</p></li><li><p>Flick a short document to its end several times in a row. If it stops in one frame, it has no edge effect.</p></li><li><p>Check the first four drag frames and the slide after a 300 ms rest, and compare the release frame plus the next three against a RecyclerView screen under the same injection.</p></li></ol>
+    </section>
+    <section aria-labelledby="limits">
+      <h2 id="limits">Where this doesn't fit, and what we don't know</h2>
+      <p>The dead stop at the end doesn't apply to containers that already have overscroll, such as RecyclerView; it shows up in views that implement scrolling themselves, like <code>PdfView</code>. Zoomed-in left and right edges and mouse-wheel scrolling still have no stretch.</p>
+      <p>The fix leans on two beta01 internals: the parent intercept being released after a cancel, and <code>canScrollVertically</code> (the View method that says whether more scrolling is possible) miscounting the last screen in <code>PdfView</code>. As of December 7 the newest androidx.pdf is still 1.0.0-beta01 (August 26, 2026), but the alpha19 notes just before it list a fix to touch interception for horizontal scrolling at page edges (b/505645009), so this area does change. Rerun the steps above after any upgrade.</p>
+      <p>The re-fling and drag numbers from October 24 on come from touches injected every 8 ms; the pill and edge-stretch numbers come from <code>adb input swipe</code>. We have not checked on the operator's own phone (an S23) or with a real finger, and the occasional missed vsync during drags on the S21 at 120 Hz is still there.</p>
+      <p>Another SugarDoc PDF incident, with the same library, is in <a href="https://sugarmount21.com/en/ax/androidx-pdf-isolated-process/">androidx.pdf's isolated process runs onCreate</a>.</p>
+    </section>
+    <aside class="ax-cta" aria-labelledby="ax-cta-h"><p class="ax-cta-title" id="ax-cta-h">Questions, consulting or collaboration</p><p>Email us with a question about this note, consulting on app development or on adopting AI agents such as Claude Code, or a collaboration idea.</p><p><a class="button" href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20Android%20PDF%20fling%20stutter%20that%20frame%20stats%20missed">Email us</a> <span class="muted">sugarmount21@gmail.com</span> · <a href="https://sugarmount21.com/en/ax/rss.xml">Subscribe via RSS</a></p></aside>
+    <section aria-labelledby="faq">
+    <h2 id="faq">FAQ</h2>
+    <div class="faq"><details><summary>My Android PDF scroll stutters but gfxinfo looks fine. What should I measure?</summary><div><p>Measure the document's position in every frame. A test document that encodes its position, read back from a screen recording, or a scrollY log at draw time shows where the document stops or jumps even though each frame arrived on time.</p></div></details><details><summary>Does androidx.pdf PdfView have an overscroll effect at the end of a document?</summary><div><p>We saw none in 1.0.0-beta01, and the reference lists only zooming, scrolling and flinging, so SugarDoc draws its own edge stretch in the reader.</p></div></details></div>
+    </section>
+    <p class="note">As of 2026-12-07. SugarDoc repository commit history (Oct 23-27, 2026, versions 1.3.1 to 1.3.3) and QA log (S21 and S20, minified release); androidx.pdf PdfView reference and release notes; Android developer guide on scroll gestures.</p>
+    <p class="muted">This note is written from values SugarMount measured itself; an AI coding agent was used to draft it.</p>
+    <section aria-labelledby="ax-related-heading">
+      <h2 id="ax-related-heading">More AX notes</h2>
+      <ul>
+        <li><a href="https://sugarmount21.com/en/ax/string-version-compare/">&quot;6.7&quot; &lt; &quot;6.11&quot; is false: comparing Remote Config versions as strings froze content updates</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/jpeg-target-size-search/">Fitting a JPEG under a file size limit: quality binary search, a predicted long edge, and a final check against the original</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/llm-explain-cost-limits/">The first LLM feature in a spell-check app: cost, model evaluation and daily caps for &quot;Why is this wrong?&quot;</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/compose-korean-line-break/">Jetpack Compose splits Korean between syllables, but the stacked &#x27;R/u/l/e&#x27; label came from how a Row measures</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/interstitial-frequency-timeline/">We set interstitial frequency from device timelines, and tutorials don&#x27;t count</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/secrets-three-layers/">Keeping secrets away from an AI coding agent: one rule for chat, logs and token permissions</a></li>
+      </ul>
+      <p><a href="https://sugarmount21.com/en/ax/topic/android/">All notes on Android development</a> · <a href="https://sugarmount21.com/en/ax/">All AX notes</a></p>
+    </section>]]></description>
+    <pubDate>Tue, 15 Dec 2026 09:00:00 +0900</pubDate>
+  </item>
   <item>
     <title>AdMob app open ads: requests 2x, impressions flat – SugarMount</title>
     <link>https://sugarmount21.com/en/ax/app-open-ad-lifecycle/</link>
@@ -2421,10 +2509,10 @@ lifecycleScope.launch {
     <section aria-labelledby="ax-related-heading">
       <h2 id="ax-related-heading">More AX notes</h2>
       <ul>
+        <li><a href="https://sugarmount21.com/en/ax/pdf-scroll-stutter-measure/">Android PDF fling stutter that frame stats missed</a></li>
         <li><a href="https://sugarmount21.com/en/ax/hwpx-octet-stream-intent-filter/">On Android, HWPX can arrive as application/octet-stream: an 18-row intent matrix and the intent filter that fits it</a></li>
         <li><a href="https://sugarmount21.com/en/ax/string-version-compare/">&quot;6.7&quot; &lt; &quot;6.11&quot; is false: comparing Remote Config versions as strings froze content updates</a></li>
         <li><a href="https://sugarmount21.com/en/ax/jpeg-target-size-search/">Fitting a JPEG under a file size limit: quality binary search, a predicted long edge, and a final check against the original</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/android-assets-gz-suffix/">Pre-gzipping Android assets, measured: zero APK savings, and .pack.gz became .pack with a FileNotFoundException</a></li>
         <li><a href="https://sugarmount21.com/en/ax/build-measures-contrast/">4.5:1 contrast in the site build: the dark hover pair that failed for 7 of 11 apps</a></li>
         <li><a href="https://sugarmount21.com/en/ax/result-card-tap-through/">Rapid taps and an unlocked Retry button: a 600 ms result-card lock, and the 28 crashes a stress run found next</a></li>
       </ul>
@@ -3408,160 +3496,10 @@ Schedule expires: YYYY-MM-DD / register again on: YYYY-MM-DD
     <section aria-labelledby="ax-related-heading">
       <h2 id="ax-related-heading">More AX notes</h2>
       <ul>
+        <li><a href="https://sugarmount21.com/en/ax/pdf-scroll-stutter-measure/">Android PDF fling stutter that frame stats missed</a></li>
         <li><a href="https://sugarmount21.com/en/ax/wsl-to-windows-claude-code/">Claude Code on WSL vs native Windows: what changed after the move</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/jpeg-target-size-search/">Fitting a JPEG under a file size limit: quality binary search, a predicted long edge, and a final check against the original</a></li>
       </ul>
       <p><a href="https://sugarmount21.com/en/ax/">All AX notes</a></p>
-    </section>]]></description>
-    <pubDate>Fri, 23 Oct 2026 09:00:00 +0900</pubDate>
-  </item>
-  <item>
-    <title>Android blank Hangul: 8,693 empty glyphs in cmap – SugarMount</title>
-    <link>https://sugarmount21.com/en/ax/hangul-blank-glyph-cmap/</link>
-    <guid isPermaLink="true">https://sugarmount21.com/en/ax/hangul-blank-glyph-cmap/</guid>
-    <description><![CDATA[<section class="hero">
-    <figure class="ax-cover-art"><img src="https://sugarmount21.com/assets/ax/cover/hangul-blank-glyph-cmap-en.webp" width="1200" height="900" alt="" fetchpriority="high" decoding="async"></figure>
-      <span class="eyebrow">AX notes · Measurement</span>
-      <h1>Android showed some Hangul as blank gaps: NanumSquare's cmap claimed 11,172 syllables but drew only 2,479</h1>
-      <p class="lead">When a font's cmap says it has a character it cannot draw, Android uses that font anyway and paints a blank instead of falling back to the system font. Removing the empty entries from the cmap fixed it.</p>
-      <p>On the night of 2026-09-15, the operator of our Korean spelling checker, <a href="https://sugarmount21.com/en/apps/sugarspeller/">SugarSpeller</a>, noticed that the rare syllable 밣 showed up in the input box but turned into an empty gap inside the chat bubble. The cause was the bundled NanumSquare Light font. Its cmap (the table that maps character codes to glyph numbers) listed all 11,172 precomposed Hangul syllables, yet 8,693 of those glyphs had zero bytes of outline data. We removed 13,948 outline-less entries from the cmap, and the fix shipped in version 1.6.017.</p>
-      <p class="note">Sources: the fix commit, the 1.6.017 changelog entry and the work log in the app repository. Numbers were re-measured on 2026-10-22 from the font files before and after the fix.</p>
-    </section>
-    <section aria-labelledby="cause-chain">
-      <h2 id="cause-chain">The glyph for 밣 had 0 bytes and a width of 910</h2>
-      <p>Android's text layout engine, Minikin, picks the font for each character by reading the cmap. It never checks whether the outline is empty. Following 밣 (U+BC23) through the file gives a four-step chain.</p>
-      <ol>
-        <li>The cmap maps U+BC23 to glyph 12552.</li>
-        <li>The loca table (where each glyph's data starts and ends) gives glyph 12552 a length of 0.</li>
-        <li>The hmtx table still gives it an advance width of 910, the same as a normal syllable such as 받. So the reader sees a one-character gap, not a tofu box. All 8,693 empty syllables had width 910.</li>
-        <li>Since the app font already answered yes, no fallback to the system font happens.</li>
-      </ol>
-      <p>Once the entry is out of the cmap, the app font says no and Android finds the character in the system font. The cmap went from 17,559 entries to 3,611.</p>
-      <figure class="ax-fig"><img src="https://sugarmount21.com/assets/ax/hangul-blank-glyph-cmap-shot-1.webp" width="1152" height="506" alt="Four characters drawn with NanumSquare ExtraBold: two Hangul syllables render, while U+BC23 and the bullet U+2022 have 0-byte outlines and come out blank. Below, the check script prints blank 13948 / hangul 11172, drawn 2479." loading="lazy"><figcaption>One image combining four characters drawn with the NanumSquare ExtraBold file the site uses for figures and the script output. Two cells are in the cmap but have 0-byte outlines; the line below is the check script from this note, rerun on the same file (November 13, 2026).</figcaption></figure>
-    </section>
-    <section aria-labelledby="measure">
-      <h2 id="measure">Re-measured: only 2,479 syllables had outlines</h2>
-      <p>These values come from reading the tables directly with Python's <code>struct</code> module, without fontTools.</p>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th scope="col">Item</th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
-          <tbody>
-            <tr><td>Hangul syllables in the cmap</td><td>11,172</td><td>2,479</td></tr>
-            <tr><td>Of those, 0-byte outlines</td><td>8,693</td><td>0</td></tr>
-            <tr><td>Visible characters with no outline (spaces and controls excluded)</td><td>13,948</td><td>0</td></tr>
-            <tr><td>Characters with outlines</td><td>3,575</td><td>3,575</td></tr>
-            <tr><td>Glyph count</td><td>18,155</td><td>18,155</td></tr>
-            <tr><td>File size (bytes)</td><td>750,932</td><td>715,448</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <p>The 13,948 split into 8,693 Hangul syllables, 4,890 Han characters (hanja) and 365 others, including the bullet • and several arrows. Not a single hanja could be drawn by this font. The 2,479 surviving syllables are all 2,350 syllables of KS X 1001, the legacy Korean character set that covers everyday text, plus 129 more. Those 129 include 뷁, which is outside KS X 1001. A test that used 뷁 as its "rare syllable" would have passed.</p>
-    </section>
-    <section aria-labelledby="textview">
-      <h2 id="textview">Only the chat bubble broke because it was a TextView</h2>
-      <p>The symptom as first described: visible in the input box, blank in the bubble, fine on the Classic screen. The app theme applied this font to every TextView through <code>android:textViewStyle</code>, and the bubble was a TextView. The input box and the Classic result box were EditTexts. According to the commit, AppCompat's EditText does not pick up the theme's <code>android:editTextStyle</code>, so they used the system font. The Classic screen survived by accident. Every TextView in the app was affected.</p>
-    </section>
-    <section aria-labelledby="ai-miss">
-      <h2 id="ai-miss">The agent's first check said 밣 was there</h2>
-      <p>An AI coding agent found the cause, but its first measurement pointed the wrong way. It only checked whether 밣 was in each font's cmap: NanumSquare said yes, and the Gamja Flower subset used for greeting cards said no. What turned it around was file size. A font with 17,559 cmap entries in 750 KB looked too small to hold every syllable, so the agent measured outline lengths. The 8,693 figure came out 1 minute 35 seconds after the problem was raised.</p>
-      <p>The first trial fix was wrong too. It removed 13,991 entries without filtering, including 32 control characters and 3 space characters that are supposed to be empty. Right after the operator approved the plan, the agent re-filtered by Unicode category before applying it, and the final count became 13,948.</p>
-      <p>The third mistake was caught by a person. After committing, the agent said it could not check rendering on a device and handed the visual check to the operator, even though it had booted an Android 14 emulator in software mode the day before in the same session. The operator asked for a deep review and cross-check before release, and granted the KVM permission the agent asked for. At 08:37 the next morning, an Android 14 emulator showed both 밣받다 and • fully drawn.</p>
-    </section>
-    <aside class="ax-cta ax-cta--inline"><p>Running into the same problem? Email us what you are seeing and we will reply. <a href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20Android%20showed%20some%20Hangul%20as%20blank%20gaps%3A%20NanumSquare%27s%20cmap%20claimed%2011%2C172%20syllables%20but%20drew%20only%202%2C479">Email us</a></p></aside>
-    <section aria-labelledby="origin">
-      <h2 id="origin">The font was probably shipped this way</h2>
-      <p>The commit message guessed that "a subsetting tool removed the glyphs but kept the cmap". While writing this note we ran the same measurement on the NanumSquare files the site uses to draw figures. NanumSquare ExtraBold matched the app's file exactly: 8,693 empty syllables, 13,948 visible characters without outlines. NanumSquare Regular had 8,822 empty syllables (Figure 2).</p>
-      <figure class="ax-fig"><img src="https://sugarmount21.com/assets/ax/hangul-blank-glyph-cmap-1-en.webp" width="1200" height="800" alt="Bar chart: syllables with empty outlines were 8,693 in the app&#x27;s NanumSquare Light before the fix, 8,693 in the site&#x27;s NanumSquare ExtraBold and 8,822 in NanumSquare Regular, and 0 in the fixed Light file, NanumGothic and the Gamja Flower subset." loading="lazy"><figcaption>Other files of the same family have the same structure, so the app most likely received the font this way.</figcaption></figure>
-      <p>The site's files are weights the app never had, so they are not copies. All three carry a 2016 "Version 1.000" build string, and the app's file was already in the repository's first commit on 2020-12-16. We have not compared them with the official download, so the commit's guess stays unconfirmed. For contrast, the properly cut Gamja Flower subset listed only 2,349 syllables in its cmap.</p>
-    </section>
-    <section aria-labelledby="alternatives">
-      <h2 id="alternatives">We trimmed the cmap instead of swapping fonts or adding a fallback chain</h2>
-      <p>NanumGothic, already in the app at 4,691,820 bytes, draws all 11,172 syllables, but switching to it changes the look of the whole app. Replacing the file with a complete NanumSquare Light was estimated at about 4 MB more, and the measurements above make it unclear whether such a file exists. Outside the session we also considered a fallback chain with <code>Typeface.CustomFallbackBuilder</code> (API 29). It does not help, because the font for each character is still chosen by cmap.</p>
-      <p>Trimming the cmap keeps every glyph in place, so the result can be checked one to one against the original. The cost is that rare syllables and hanja appear in the system typeface. If you bundle a font in a Korean app, do not trust cmap coverage to tell you it "supports Hangul". Add a test that measures outline lengths.</p>
-    </section>
-    <section aria-labelledby="limits">
-      <h2 id="limits">When this check does not work</h2>
-      <ul>
-        <li>CFF-based OTF fonts have no loca table. The app's regression test treats the length as -1 there and passes silently.</li>
-        <li>Fonts with only a format 12 cmap: the test reads format 4 only and passes on an empty map.</li>
-        <li>Characters the system font also lacks still show tofu after the trim.</li>
-        <li>Screens where every character must share one typeface need a different font.</li>
-      </ul>
-      <p>We checked View-based TextViews on one Android 14 emulator. We did not check Compose <code>Text</code>.</p>
-    </section>
-    <section aria-labelledby="checklist">
-      <h2 id="checklist">How to check the fonts in your own app</h2>
-      <ol>
-        <li>List every font in <code>res/font</code> and <code>assets</code>.</li>
-        <li>For each font, read glyph numbers from the cmap and lengths from loca, and count entries with length 0. Skip Unicode categories Cc, Cf, Zs, Zl, Zp and the three Hangul fillers (U+115F, U+1160, U+3164).</li>
-        <li>Compare the number of drawable syllables with the 2,350 of KS X 1001.</li>
-        <li>Pick on-screen test characters from the step 2 output.</li>
-      </ol>
-      <p>Step 2 takes the 24 lines below. On the original file it prints <code>blank 13948 / hangul 11172, drawn 2479</code>. On a CFF-based OTF font it stops with <code>KeyError: 'loca'</code>, because there is no loca table, and on a font without a format 4 subtable it prints <code>hangul 0</code> (checked on 2026-10-23 with Noto Sans KR OTF and with a copy whose format 4 subtables were relabeled). If you see <code>hangul 0</code>, check the subtable formats first.</p>
-      <pre><code>import struct, sys, unicodedata
-d = open(sys.argv[1], "rb").read()
-u16 = lambda p: struct.unpack_from(">H", d, p)[0]
-u32 = lambda p: struct.unpack_from(">I", d, p)[0]
-T = {d[12+16*i:16+16*i].decode("latin1"): u32(20+16*i) for i in range(u16(4))}
-def glyph_len(g):                      # loca: short(0) / long(1)
-    lo = T["loca"]
-    if u16(T["head"] + 50): return u32(lo+4*g+4) - u32(lo+4*g)
-    return 2 * (u16(lo+2*g+2) - u16(lo+2*g))
-cmap = {}
-for i in range(u16(T["cmap"] + 2)):    # format 4 subtables only
-    s = T["cmap"] + u32(T["cmap"] + 8 + 8*i)
-    if u16(s) != 4: continue
-    n = u16(s + 6); e = s + 14; st = e + n + 2; de = st + n; ro = de + n
-    for k in range(0, n, 2):
-        a, b, dl, r = u16(st+k), u16(e+k), struct.unpack_from(">h", d, de+k)[0], u16(ro+k)
-        for c in range(a, min(b, 0xFFFE) + 1):
-            g = (c + dl) &amp; 0xFFFF if r == 0 else u16(ro + k + r + 2*(c - a))
-            if r and g: g = (g + dl) &amp; 0xFFFF
-            if g: cmap[c] = g
-ok = lambda c: c in (0x115F, 0x1160, 0x3164) or unicodedata.category(chr(c)) in ("Cc", "Cf", "Zs", "Zl", "Zp")
-blank = [c for c, g in cmap.items() if glyph_len(g) == 0 and not ok(c)]
-han = [c for c in cmap if 0xAC00 &lt;= c &lt;= 0xD7A3]
-print(f"blank {len(blank)} / hangul {len(han)}, drawn {sum(glyph_len(cmap[c]) &gt; 0 for c in han)}")</code></pre>
-      <p>The cleanup itself was a fontTools script added in the fix commit. With fontTools it deletes, in every cmap subtable, the entries that point to outline-less glyphs, and keeps the characters skipped in step 2. It refuses fonts without a glyf table.</p>
-      <pre><code>font = TTFont(src)
-glyf = font["glyf"]
-for table in font["cmap"].tables:
-    cmap = getattr(table, "cmap", None) or {}
-    for cp, name in list(cmap.items()):
-        if glyf[name].numberOfContours == 0 and not is_blank_ok(cp):
-            del cmap[cp]
-font.save(dst)</code></pre>
-      <ol start="5">
-        <li>After trimming, confirm every removed entry was empty and the count of characters with outlines is unchanged (3,575 here).</li>
-        <li>Put the original font back and make sure the test fails, as in <a href="https://sugarmount21.com/en/ax/guard-removal-test/">Catch fake AI-written tests by deleting their guards</a>.</li>
-        <li>Check that <code>base/res/font</code> in the release AAB holds the fixed file.</li>
-      </ol>
-    </section>
-    <section aria-labelledby="next">
-      <h2 id="next">What is left</h2>
-      <p>The site's figure and share-image tools use those same NanumSquare files, so any syllable outside KS X 1001 would come out blank in a figure (the second cell of the first figure), so this note keeps 밣 out of its title. Swapping the figure font and teaching the app's test about CFF and format 12 are still open.</p>
-    </section>
-    <aside class="ax-cta" aria-labelledby="ax-cta-h"><p class="ax-cta-title" id="ax-cta-h">Questions, consulting or collaboration</p><p>Email us with a question about this note, consulting on app development or on adopting AI agents such as Claude Code, or a collaboration idea.</p><p><a class="button" href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20Android%20showed%20some%20Hangul%20as%20blank%20gaps%3A%20NanumSquare%27s%20cmap%20claimed%2011%2C172%20syllables%20but%20drew%20only%202%2C479">Email us</a> <span class="muted">sugarmount21@gmail.com</span> · <a href="https://sugarmount21.com/en/ax/rss.xml">Subscribe via RSS</a></p></aside>
-    <section aria-labelledby="faq">
-      <h2 id="faq">FAQ</h2>
-      <div class="faq">
-        <details><summary>Why do some Korean characters show as blank spaces in my Android app?</summary><div><p>Most likely your bundled font lists them in its cmap but has empty outlines for them. Measuring the outline length behind each cmap entry shows it at once.</p></div></details>
-        <details><summary>How do I tell a tofu box (□) from a blank gap?</summary><div><p>A tofu box means no font, fallbacks included, has the character. A gap one character wide means the cmap lists it but the outline is empty. Every empty syllable in this font had width 910.</p></div></details>
-        <details><summary>Which characters should I use to test a Korean font?</summary><div><p>Ones the font actually cannot draw, found by inspecting it. This font drew 뷁 but not 밣.</p></div></details>
-      </div>
-    </section>
-    <p class="muted">This note is written from values SugarMount measured itself; an AI coding agent was used to draft it.</p>
-    <section aria-labelledby="ax-related-heading">
-      <h2 id="ax-related-heading">More AX notes</h2>
-      <ul>
-        <li><a href="https://sugarmount21.com/en/ax/android-assets-gz-suffix/">Pre-gzipping Android assets, measured: zero APK savings, and .pack.gz became .pack with a FileNotFoundException</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/compose-korean-line-break/">Jetpack Compose splits Korean between syllables, but the stacked &#x27;R/u/l/e&#x27; label came from how a Row measures</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/string-version-compare/">&quot;6.7&quot; &lt; &quot;6.11&quot; is false: comparing Remote Config versions as strings froze content updates</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/jpeg-target-size-search/">Fitting a JPEG under a file size limit: quality binary search, a predicted long edge, and a final check against the original</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/result-card-tap-through/">Rapid taps and an unlocked Retry button: a 600 ms result-card lock, and the 28 crashes a stress run found next</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/three-designs-three-judges/">Three agent designs, three judges: the market judge alone would have picked the one that crashed on every KakaoTalk file</a></li>
-      </ul>
-      <p><a href="https://sugarmount21.com/en/ax/topic/android/">All notes on Android development</a> · <a href="https://sugarmount21.com/en/ax/">All AX notes</a></p>
     </section>]]></description>
     <pubDate>Fri, 23 Oct 2026 09:00:00 +0900</pubDate>
   </item>

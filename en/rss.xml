@@ -6,7 +6,95 @@
   <description>Small Android apps that each do one thing simply, from shrinking photos and opening Korean HWP documents to checking Korean spelling and playing puzzle games.</description>
   <language>en</language>
   <atom:link href="https://sugarmount21.com/en/rss.xml" rel="self" type="application/rss+xml"/>
-  <lastBuildDate>Mon, 14 Dec 2026 09:00:00 +0900</lastBuildDate>
+  <lastBuildDate>Tue, 15 Dec 2026 09:00:00 +0900</lastBuildDate>
+  <item>
+    <title>Android PDF fling stutter that frame stats missed – SugarMount</title>
+    <link>https://sugarmount21.com/en/ax/pdf-scroll-stutter-measure/</link>
+    <guid isPermaLink="true">https://sugarmount21.com/en/ax/pdf-scroll-stutter-measure/</guid>
+    <description><![CDATA[<section class="hero">
+    <figure class="ax-cover-art"><img src="https://sugarmount21.com/assets/ax/cover/pdf-scroll-stutter-measure-en.webp" width="1200" height="900" alt="" fetchpriority="high" decoding="async"></figure>
+      <span class="eyebrow">AX notes · Incident</span>
+      <h1>Android PDF fling stutter that frame stats missed</h1>
+      <p class="lead">With Claude Code we measured an Android PDF scroll stutter that gfxinfo called smooth; frames were on time, but the document stopped or jumped mid-gesture, for four different reasons.</p>
+      <p>On October 23 the operator reported that a 40-page PDF in our document viewer app SugarDoc (it opens HWP, the Korean word-processor format, and PDF) "stutters, then runs fine" when flicked quickly. gfxinfo on release builds for a Galaxy S21 and S20 showed 0 to 0.3% janky frames. Three more scroll reports came over the next four days, and the four causes a Claude Code agent measured and fixed were all in touch and scroll handling:</p>
+      <ul><li>A page-number badge laid over the document blocked touches to the page under it, even with no click action.</li><li>The PDF library's view threw away the remaining fling speed when a second touch landed mid-fling, and jumped in one frame.</li><li>There was no stretch effect at the end of a document, so a fast fling stopped there in a single frame.</li><li>A drag from a resting document jumped at the start, and the fling after release started at about half the release speed.</li></ul>
+      <p>If gfxinfo is normal and the stutter reports keep coming, measure the document's position, whichever library you use.</p>
+    </section>
+    <section aria-labelledby="report">
+      <h2 id="report">Day one looked only at hitches and stalls</h2>
+      <p>The first report read, roughly, "flick down and up fast and it jerks to a stop." On day one the agent measured two things. Over 40 swipes, <code>dumpsys gfxinfo</code> (Android's per-app frame timing summary) gave the S21 0.3% janky frames with a 99th-percentile frame time of 16 ms, and the S20 0% with 8 ms.</p>
+      <p>The same day it also built a test PDF that carries its own position, plus a screen-recording analysis. The metrics it read from those recordings, though, were only hitches (a frame gap longer than two vsyncs while the page moves) and stalls (no movement for 150 ms or more), and none of the eight scroll motions had either. The QA log concluded that rendering performance was not the problem; the first cause came from a separate test on the page pill. The next day's second-flick stutter didn't register on those two metrics either, so a new one was added for how sharply speed drops. The new metric was the sharpest speed drop within 50 ms divided by peak speed; letting go of a single fling produces about 0.25 on its own.</p>
+      <figure><img src="https://sugarmount21.com/assets/ax/pdf-scroll-stutter-measure-shot1-en.webp" width="1200" height="840" alt="Four panels. Right after opening, a swipe starting on the page pill moved 0 px in 8 of 8 tries with the first fix and 5,217-5,393 px after the switch to Box. For a second flick 0.15 or 0.3 s into a fling, the sharpest 50 ms speed drop on the S21 went from 0.55-0.73 to 0.10-0.17. The S20&#x27;s first drag frame went from 32 px to 2 px. The release frame plus the next three went from 385-426 px to 542-569 px, against 581 px for RecyclerView" loading="lazy"><figcaption>Redrawn from the SugarDoc QA log tables (Oct 23-27, 2026; S21 and S20 release builds).</figcaption></figure>
+    </section>
+    <section aria-labelledby="probe-pdf">
+      <h2 id="probe-pdf">A position strip, or a scrollY log</h2>
+      <p><code>make_probe_pdf.py</code> puts a 24 px colour strip in the left margin of each page of a 40-page PDF. The colour counts the absolute document position in 2 px units and splits it into 5 bits each of R, G and B, spaced 8 apart so it survives the video compression of a screen recording. Read the strip in every frame of a <code>screenrecord</code> capture and you have the document position at that moment; divide its change by the frame interval and you have speed. Cut down from <code>motion_test.py</code>, the decoding looks like this:</p>
+      <pre><code>c = frame[:, x0:x0 + 3, :].astype(int).mean(axis=1)   # mean strip colour per row
+q = np.rint(c / 8).astype(int)                          # undo the x8 spacing (0-31 per channel)
+ok = np.abs(c - q * 8).max(axis=1) &lt;= 3.2               # drop rows smeared by compression
+pos = np.where(ok, ((q[:, 0] &lt;&lt; 10) | (q[:, 1] &lt;&lt; 5) | q[:, 2]) * 2, -1)</code></pre>
+      <p>If you can change the code, a cheaper way is what the agent built on October 27: a temporary logging build (not in the shipped code) that logged <code>scrollY</code> at every draw. Its changes matched the movement read from the recordings with a median error of 0 px. Touches went in with <code>adb input swipe</code> on day one; from October 24 a small Java injector run through <code>app_process</code> sent a finger move every 8 ms, and on October 27 it gained an accelerating, hand-like path with a little jitter.</p>
+    </section>
+    <section aria-labelledby="causes">
+      <h2 id="causes">Four causes, and which metric saw them</h2>
+      <p>All numbers are from minified release builds.</p>
+      <div class="table-wrap"><table><thead><tr><th>Symptom</th><th>Frame metrics</th><th>Position or speed measurement</th><th>Fix</th><th>Before</th><th>After</th></tr></thead><tbody><tr><td>Right after opening, a flick starting on the page pill doesn't move</td><td>gfxinfo normal (0-0.3%)</td><td>(With the menu shown) about 5,370 px when started 300 px higher, 0 px on the pill (4/4)</td><td>Draw the page pill as a Box, not a Surface</td><td>0 px (first fix, onClick removed only, 8/8)</td><td>5,217-5,393 px (4/4 per phone)</td></tr><tr><td>A second same-way flick during a fling cuts the scroll</td><td>Not caught by the Oct 23 hitch and stall metrics</td><td>Sharpest 50 ms speed drop 0.55-0.73 when flicking again after 0.15 or 0.3 s (S21)</td><td>The reader runs the fling itself; a finger catch stops 40 ms later, so a catch travels 2,402-2,532 px instead of 2,085 px</td><td>0.55-0.73, 15.2k px after 0.3 s</td><td>0.10-0.17, 20.2k px</td></tr><tr><td>A short PDF stops dead at the end</td><td>Not measured</td><td>Log: a document of about 14,500 px (six screens) hit its end at 13,785 px/s and stopped in one frame</td><td>Stretch and spring back at the edge</td><td>No stretch</td><td>+90 px in 50 ms, back in about 0.53 s</td></tr><tr><td>Pushing with a finger feels jerky (S20)</td><td>Missed vsyncs about the same before and after (S21, 120 Hz)</td><td>First drag frame 32 px, then 10, 9, 10; release frame plus three frames 385-426 px; about 70 px slide after a 300 ms rest</td><td>The reader takes the drag past the slop and flings from the release speed</td><td>32 px / 385-426 px / 70 px</td><td>2 px / 542-569 px (RecyclerView, same injection: 581 px) / 0 px</td></tr></tbody></table></div>
+      <p>In the finger-drag row, before the fix, p99 frame time during a drag on the S21 at 120 Hz was 17.5 ms, and it fell to 10-11 ms after, yet the number of missed vsyncs (display refresh signals) stayed about the same.</p>
+      <h3>A Material3 Surface blocked touches even without onClick</h3>
+      <p>The page pill (the "12 / 40" badge at the bottom centre) appears for 1.5 seconds after every page change and for 3 seconds after opening a document. Flick fast and it keeps reappearing right where the thumb lands, and a flick that started on it never reached the document.</p>
+      <p>The agent's first fix was wrong. It removed <code>onClick</code> from the <code>Surface</code> that drew the pill, and right after opening, all 8 tries still moved 0 px. Only after the pill became a plain <code>Box</code> did the document move. When the user taps to show the menu, or with TalkBack on, the pill stays a button on purpose, so a flick on it is still blocked there. The next day the same cause turned up in the "continuing from page N" snackbar, which ate flicks that started on it (S21 0 px before, 6,325 px after).</p>
+      <h3>androidx.pdf beta01 cut the fling on a second touch</h3>
+      <p>On October 24 the report was, roughly, "pull it hard up or down, then do it once more the same way, and it cuts." The agent read <code>PdfView</code>'s upstream source and the beta01 bytecode to get the sequence. When a finger lands during a fling, the fling stops at once; when the finger passes the touch slop (the minimum distance that counts as a drag), the document jumps that whole distance in one frame; and on release it flings again with only the second flick's speed.</p>
+      <p>Stopping on touch is standard. The Android scrolling guide's own sample calls <code>scroller.forceFinished(true)</code> in <code>onDown</code>. What felt like a cut was the slop jump and the discarded speed after it.</p>
+      <p>A touch listener, <code>PdfFlingOwner</code>, now sits in front of <code>PdfView</code> so the reader owns the fling. On a fast drag-and-release, <code>PdfView</code> gets a cancel instead of the release, the reader flings with an <code>OverScroller</code> (the same physics <code>PdfView</code> uses), and all movement goes through <code>PdfView.scrollBy</code>. A second flick in the same direction adds the remaining speed, the way Chrome does.</p>
+      <p>On October 25 the measurement chart showed what looked like a sharp speed drop at the second flick, but the log said the document kept moving during the 100 ms the finger was down. Checking the frames, it looks like a measurement error on the chart's side.</p>
+      <h3>"It won't scroll" meant it hit the end and stopped</h3>
+      <p>On October 25 the operator said a 23-slide landscape PDF received over a messenger app "won't scroll." Two quick flicks in a row took it to the end within a second. The Android scrolling guide lists the containers with built-in overscroll (RecyclerView, ScrollView and others) and says other components need their own scrolling plus the stretch overscroll effect that Android 12 introduced. The <code>PdfView</code> reference says only "This View supports zooming, scrolling, and flinging.", and in beta01 we saw no edge effect.</p>
+      <p>When the reader's fling now hits the top or bottom, it stretches the document with the remaining speed and springs it back; 1.3.2 added the same stretch for a finger pulling at the edge.</p>
+      <h3>Finger drags had stuttered in three places since 1.3.0</h3>
+      <p>On October 27 the operator wrote that pushing the PDF up and down with a finger was jerky, and that the October 24 build was the same. QA for 1.3.1 and 1.3.2 measured with straight, constant-speed <code>adb input swipe</code> strokes, so it never reproduced the finger drag. With the accelerating injection, three spots turned up, all present since 1.3.0.</p>
+      <ul><li>Start: a resting document didn't move until the slop, then moved the whole slop in one frame.</li><li>Release: the platform <code>OverScroller</code> (S20, One UI) started the fling at about half the release speed and caught up over a few frames.</li><li>After a pause: Android 13's velocity tracker ignores the up event, so it returned the earlier drag speed.</li></ul>
+      <p>The <code>scrollY</code> logging build described above confirmed the causes. The fixed reader takes over a one-finger drag the moment it passes the slop and follows 1:1 from there, flings with a decay curve that starts at the release speed and only slows, and skips the fling when the finger rested more than 40 ms before lifting.</p>
+      <p>The agent's first build of this fix was wrong too. After receiving the cancel, <code>PdfView</code> told its parent it could intercept touches again, and drags moved only 3 to 10 px per stroke. Device measurement caught it before release, and the reader now blocks the parent again at that moment.</p>
+    </section>
+    <aside class="ax-cta ax-cta--inline"><p>Running into the same problem? Email us what you are seeing and we will reply. <a href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20Android%20PDF%20fling%20stutter%20that%20frame%20stats%20missed">Email us</a></p></aside>
+    <section aria-labelledby="rejected">
+      <h2 id="rejected">What we dropped</h2>
+      <div class="table-wrap"><table><thead><tr><th>Approach</th><th>Result</th><th>Why we dropped it</th></tr></thead><tbody><tr><td>Judge by gfxinfo and the hitch and stall metrics alone</td><td>The Oct 23 metrics missed the re-fling cut</td><td>A position or speed break is not a dropped frame</td></tr><tr><td>Inject with <code>adb input swipe</code></td><td>Starts a new process per call, so the second touch can't be timed</td><td>Straight, constant-speed strokes also missed the finger-drag stutter (1.3.1 and 1.3.2 QA)</td></tr><tr><td>Write to the touchscreen device node</td><td>Blocked by SELinux on the S20 and S21</td><td>-</td></tr><tr><td>Remove onClick from the Surface</td><td>0 px in 8 of 8 right after opening</td><td>The Surface still blocks touches</td></tr><tr><td>Plain exponential decay for the fling</td><td>Distance 31% too long</td><td>Crawls for seconds at the end</td></tr></tbody></table></div>
+    </section>
+    <section aria-labelledby="check">
+      <h2 id="check">Telling the causes apart in your own app</h2>
+      <figure class="ax-fig"><img src="https://sugarmount21.com/assets/ax/pdf-scroll-stutter-measure-1-en.webp" width="1200" height="897" alt="Steps: check frame stats, compare a swipe on the overlay with one 300 px above, check the second flick&#x27;s 50 ms speed drop against 0.25, check for a one-frame stop at the document end, check the first drag frames and compare the release frame plus the next three with RecyclerView" loading="lazy"><figcaption>When frame stats are low, measure position in this order: overlays, second flick, document end, finger drags.</figcaption></figure>
+      <ol class="steps"><li><p>On a release build, run <code>adb shell dumpsys gfxinfo &lt;package&gt;</code> and read the janky share and p99. If they are high, fix rendering first; if they are low and the reports keep coming, measure position.</p></li><li><p>Record a test document with a position strip using <code>adb shell screenrecord</code> and read the position from each frame, or, if you can change the code, log <code>scrollY</code> at every draw in a debug build. Look for sudden changes in speed.</p></li><li><p>Check overlays first. Start the same swipe on an overlay such as a page badge or snackbar and 300 px above it; if the overlay start moves 0 px, the overlay is eating the touch.</p></li><li><p>Check a second touch during a fling. With precisely timed injection, flick again the same way 0.15, 0.3 and 0.5 s later and see whether the sharpest 50 ms speed drop goes well past 0.25.</p></li><li><p>Flick a short document to its end several times in a row. If it stops in one frame, it has no edge effect.</p></li><li><p>Check the first four drag frames and the slide after a 300 ms rest, and compare the release frame plus the next three against a RecyclerView screen under the same injection.</p></li></ol>
+    </section>
+    <section aria-labelledby="limits">
+      <h2 id="limits">Where this doesn't fit, and what we don't know</h2>
+      <p>The dead stop at the end doesn't apply to containers that already have overscroll, such as RecyclerView; it shows up in views that implement scrolling themselves, like <code>PdfView</code>. Zoomed-in left and right edges and mouse-wheel scrolling still have no stretch.</p>
+      <p>The fix leans on two beta01 internals: the parent intercept being released after a cancel, and <code>canScrollVertically</code> (the View method that says whether more scrolling is possible) miscounting the last screen in <code>PdfView</code>. As of December 7 the newest androidx.pdf is still 1.0.0-beta01 (August 26, 2026), but the alpha19 notes just before it list a fix to touch interception for horizontal scrolling at page edges (b/505645009), so this area does change. Rerun the steps above after any upgrade.</p>
+      <p>The re-fling and drag numbers from October 24 on come from touches injected every 8 ms; the pill and edge-stretch numbers come from <code>adb input swipe</code>. We have not checked on the operator's own phone (an S23) or with a real finger, and the occasional missed vsync during drags on the S21 at 120 Hz is still there.</p>
+      <p>Another SugarDoc PDF incident, with the same library, is in <a href="https://sugarmount21.com/en/ax/androidx-pdf-isolated-process/">androidx.pdf's isolated process runs onCreate</a>.</p>
+    </section>
+    <aside class="ax-cta" aria-labelledby="ax-cta-h"><p class="ax-cta-title" id="ax-cta-h">Questions, consulting or collaboration</p><p>Email us with a question about this note, consulting on app development or on adopting AI agents such as Claude Code, or a collaboration idea.</p><p><a class="button" href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20Android%20PDF%20fling%20stutter%20that%20frame%20stats%20missed">Email us</a> <span class="muted">sugarmount21@gmail.com</span> · <a href="https://sugarmount21.com/en/ax/rss.xml">Subscribe via RSS</a></p></aside>
+    <section aria-labelledby="faq">
+    <h2 id="faq">FAQ</h2>
+    <div class="faq"><details><summary>My Android PDF scroll stutters but gfxinfo looks fine. What should I measure?</summary><div><p>Measure the document's position in every frame. A test document that encodes its position, read back from a screen recording, or a scrollY log at draw time shows where the document stops or jumps even though each frame arrived on time.</p></div></details><details><summary>Does androidx.pdf PdfView have an overscroll effect at the end of a document?</summary><div><p>We saw none in 1.0.0-beta01, and the reference lists only zooming, scrolling and flinging, so SugarDoc draws its own edge stretch in the reader.</p></div></details></div>
+    </section>
+    <p class="note">As of 2026-12-07. SugarDoc repository commit history (Oct 23-27, 2026, versions 1.3.1 to 1.3.3) and QA log (S21 and S20, minified release); androidx.pdf PdfView reference and release notes; Android developer guide on scroll gestures.</p>
+    <p class="muted">This note is written from values SugarMount measured itself; an AI coding agent was used to draft it.</p>
+    <section aria-labelledby="ax-related-heading">
+      <h2 id="ax-related-heading">More AX notes</h2>
+      <ul>
+        <li><a href="https://sugarmount21.com/en/ax/string-version-compare/">&quot;6.7&quot; &lt; &quot;6.11&quot; is false: comparing Remote Config versions as strings froze content updates</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/jpeg-target-size-search/">Fitting a JPEG under a file size limit: quality binary search, a predicted long edge, and a final check against the original</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/llm-explain-cost-limits/">The first LLM feature in a spell-check app: cost, model evaluation and daily caps for &quot;Why is this wrong?&quot;</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/compose-korean-line-break/">Jetpack Compose splits Korean between syllables, but the stacked &#x27;R/u/l/e&#x27; label came from how a Row measures</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/interstitial-frequency-timeline/">We set interstitial frequency from device timelines, and tutorials don&#x27;t count</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/secrets-three-layers/">Keeping secrets away from an AI coding agent: one rule for chat, logs and token permissions</a></li>
+      </ul>
+      <p><a href="https://sugarmount21.com/en/ax/topic/android/">All notes on Android development</a> · <a href="https://sugarmount21.com/en/ax/">All AX notes</a></p>
+    </section>]]></description>
+    <pubDate>Tue, 15 Dec 2026 09:00:00 +0900</pubDate>
+  </item>
   <item>
     <title>AdMob app open ads: requests 2x, impressions flat – SugarMount</title>
     <link>https://sugarmount21.com/en/ax/app-open-ad-lifecycle/</link>
@@ -3197,10 +3285,10 @@ lifecycleScope.launch {
     <section aria-labelledby="ax-related-heading">
       <h2 id="ax-related-heading">More AX notes</h2>
       <ul>
+        <li><a href="https://sugarmount21.com/en/ax/pdf-scroll-stutter-measure/">Android PDF fling stutter that frame stats missed</a></li>
         <li><a href="https://sugarmount21.com/en/ax/hwpx-octet-stream-intent-filter/">On Android, HWPX can arrive as application/octet-stream: an 18-row intent matrix and the intent filter that fits it</a></li>
         <li><a href="https://sugarmount21.com/en/ax/string-version-compare/">&quot;6.7&quot; &lt; &quot;6.11&quot; is false: comparing Remote Config versions as strings froze content updates</a></li>
         <li><a href="https://sugarmount21.com/en/ax/jpeg-target-size-search/">Fitting a JPEG under a file size limit: quality binary search, a predicted long edge, and a final check against the original</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/android-assets-gz-suffix/">Pre-gzipping Android assets, measured: zero APK savings, and .pack.gz became .pack with a FileNotFoundException</a></li>
         <li><a href="https://sugarmount21.com/en/ax/build-measures-contrast/">4.5:1 contrast in the site build: the dark hover pair that failed for 7 of 11 apps</a></li>
         <li><a href="https://sugarmount21.com/en/ax/result-card-tap-through/">Rapid taps and an unlocked Retry button: a 600 ms result-card lock, and the 28 crashes a stress run found next</a></li>
       </ul>
@@ -4184,8 +4272,8 @@ Schedule expires: YYYY-MM-DD / register again on: YYYY-MM-DD
     <section aria-labelledby="ax-related-heading">
       <h2 id="ax-related-heading">More AX notes</h2>
       <ul>
+        <li><a href="https://sugarmount21.com/en/ax/pdf-scroll-stutter-measure/">Android PDF fling stutter that frame stats missed</a></li>
         <li><a href="https://sugarmount21.com/en/ax/wsl-to-windows-claude-code/">Claude Code on WSL vs native Windows: what changed after the move</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/jpeg-target-size-search/">Fitting a JPEG under a file size limit: quality binary search, a predicted long edge, and a final check against the original</a></li>
       </ul>
       <p><a href="https://sugarmount21.com/en/ax/">All AX notes</a></p>
     </section>]]></description>
@@ -4330,10 +4418,10 @@ font.save(dst)</code></pre>
     <section aria-labelledby="ax-related-heading">
       <h2 id="ax-related-heading">More AX notes</h2>
       <ul>
+        <li><a href="https://sugarmount21.com/en/ax/pdf-scroll-stutter-measure/">Android PDF fling stutter that frame stats missed</a></li>
         <li><a href="https://sugarmount21.com/en/ax/android-assets-gz-suffix/">Pre-gzipping Android assets, measured: zero APK savings, and .pack.gz became .pack with a FileNotFoundException</a></li>
         <li><a href="https://sugarmount21.com/en/ax/compose-korean-line-break/">Jetpack Compose splits Korean between syllables, but the stacked &#x27;R/u/l/e&#x27; label came from how a Row measures</a></li>
         <li><a href="https://sugarmount21.com/en/ax/string-version-compare/">&quot;6.7&quot; &lt; &quot;6.11&quot; is false: comparing Remote Config versions as strings froze content updates</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/jpeg-target-size-search/">Fitting a JPEG under a file size limit: quality binary search, a predicted long edge, and a final check against the original</a></li>
         <li><a href="https://sugarmount21.com/en/ax/result-card-tap-through/">Rapid taps and an unlocked Retry button: a 600 ms result-card lock, and the 28 crashes a stress run found next</a></li>
         <li><a href="https://sugarmount21.com/en/ax/three-designs-three-judges/">Three agent designs, three judges: the market judge alone would have picked the one that crashed on every KakaoTalk file</a></li>
       </ul>
@@ -4552,9 +4640,9 @@ FlowRow(
       <h2 id="ax-related-heading">More AX notes</h2>
       <ul>
         <li><a href="https://sugarmount21.com/en/ax/jpeg-target-size-search/">Fitting a JPEG under a file size limit: quality binary search, a predicted long edge, and a final check against the original</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/pdf-scroll-stutter-measure/">Android PDF fling stutter that frame stats missed</a></li>
         <li><a href="https://sugarmount21.com/en/ax/llm-explain-cost-limits/">The first LLM feature in a spell-check app: cost, model evaluation and daily caps for &quot;Why is this wrong?&quot;</a></li>
         <li><a href="https://sugarmount21.com/en/ax/string-version-compare/">&quot;6.7&quot; &lt; &quot;6.11&quot; is false: comparing Remote Config versions as strings froze content updates</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/android-assets-gz-suffix/">Pre-gzipping Android assets, measured: zero APK savings, and .pack.gz became .pack with a FileNotFoundException</a></li>
         <li><a href="https://sugarmount21.com/en/ax/hwp-hancom-resave-check/">Seven edited HWP files in Hancom&#x27;s Android apps: 7 of 7 opened, and the re-save waited for a human sign-in</a></li>
         <li><a href="https://sugarmount21.com/en/ax/interstitial-frequency-timeline/">We set interstitial frequency from device timelines, and tutorials don&#x27;t count</a></li>
       </ul>
@@ -6997,100 +7085,6 @@ done</code></pre>
       <h2 id="app">Get SugarCard</h2>
       <p>An Android app that puts your own greeting on Lunar New Year, Chuseok and Christmas cards and sends it to KakaoTalk or text messages. The card pictures are bundled with the app, no account is needed, and the app is in Korean.</p>
       <div class="actions"><a class="button play-badge" href="https://play.google.com/store/apps/details?id=com.sugarmount.sugarcard&amp;referrer=utm_source%3Dsugarmount21.com%26utm_medium%3Dhowto%26utm_campaign%3Dsugarcard&amp;hl=en" rel="noopener">Get SugarCard on Google Play</a><a class="button button--outline" href="https://sugarmount21.com/en/apps/sugarcard/">About SugarCard</a></div>
-    </section>]]></description>
-    <pubDate>Sun, 18 Oct 2026 09:00:00 +0900</pubDate>
-  </item>
-  <item>
-    <title>Spell-check long Korean text on Android – SugarMount</title>
-    <link>https://sugarmount21.com/en/apps/sugarspeller/long-text-check/</link>
-    <guid isPermaLink="true">https://sugarmount21.com/en/apps/sugarspeller/long-text-check/</guid>
-    <description><![CDATA[<section class="hero">
-      <span class="eyebrow">Help · Android</span>
-      <h1>Spell-check long Korean text on Android</h1>
-      <p class="lead">The common Korean web spell checkers take 300 or 1,000 characters at a time. On Android, SugarSpeller checks up to 3,000 free, or 7,000 with a subscription, in one pass.</p>
-      <p class="note">This guide is based on the source of SugarSpeller 1.6.031, an Android app by SugarMount (its home-screen name is Hangul Checker). It is not unlimited: text over 7,000 characters still has to be split.</p>
-    </section>
-    <section aria-labelledby="without-app">
-      <h2 id="without-app">Without an app, and the limits</h2>
-      <p>Most people paste text into a portal's web spell checker. When we checked on October 18, 2026, the checker on Naver's search results showed a <strong>0/300</strong> counter, and Daum's spell checker page showed <strong>0/1000</strong>. Spaces count as characters.</p>
-      <ul>
-        <li><strong>Long text must be split.</strong> A 2,000-character cover letter takes 7 rounds in a 300-character checker and 2 in a 1,000-character one. Cutting mid-paragraph can change how spacing is judged.</li>
-        <li><strong>You stitch the results back together.</strong> Each corrected piece has to be copied back in order by hand.</li>
-        <li><strong>Fine on a PC, tedious on a phone.</strong> Selecting and splitting long text on a small screen is the slow part.</li>
-      </ul>
-      <p>If you check spacing by hand, the basic rule is in the official Korean spelling standard, Chapter 1, Article 2, from the National Institute of Korean Language:</p>
-      <blockquote cite="https://korean.go.kr/kornorms/regltn/regltnView.do?regltn_code=0001&amp;regltn_no=2" lang="ko"><p>"문장의 각 단어는 띄어 씀을 원칙으로 한다."</p></blockquote>
-      <p class="muted">"As a rule, each word in a sentence is written with a space." Source: <a href="https://korean.go.kr/kornorms/regltn/regltnView.do?regltn_code=0001&amp;regltn_no=2" rel="noopener">National Institute of Korean Language, Korean Orthography, Chapter 1, Article 2</a></p>
-    </section>
-    <section aria-labelledby="app-steps">
-      <h2 id="app-steps">Check long text with SugarSpeller</h2>
-      <ol class="steps">
-        <li><strong>Add your text</strong> — Paste it into the input box at the bottom, or pick <strong>Hangul Checker</strong> from another app's <strong>Share</strong> menu. Shared text goes into the input box first; it is not checked until you send it.</li>
-        <li><strong>Watch the count</strong> — While you type, the app shows the count against your limit, like "1234/3000". Anything past the limit does not go into the box, so if the count equals the limit, your text was cut. Check the rest separately.</li>
-        <li><strong>Send</strong> — Tap the send button. The app splits the text into pieces of about 300 characters, at a space, period or line break, checks them, and shows the result as one text again.
-          <figure><img src="https://sugarmount21.com/assets/apps/sugarspeller/long-text-check-1-ko.webp" width="360" height="763" loading="lazy" alt="In the app (Korean screen), a checked sentence shows its corrections underlined in red, with the number of spelling errors and the word, character, sentence and space counts below."></figure></li>
-        <li><strong>Review corrections</strong> — Tap an underlined part to see the original and the correction side by side. Tap <strong>Why is it wrong?</strong> for a short AI explanation.
-          <figure><img src="https://sugarmount21.com/assets/apps/sugarspeller/long-text-check-2-ko.webp" width="360" height="763" loading="lazy" alt="Tapping a correction opens a sheet (Korean screen) showing the original words, the corrected words and a short explanation of the rule."></figure></li>
-        <li><strong>Copy or share</strong> — Use the copy and share buttons under the result to move the corrected text where you need it.</li>
-      </ol>
-      <p class="muted">Screens: Galaxy S21 (real device), SugarSpeller 1.6.025 with the Korean interface, captured October 1, 2026, status bar cropped. The character limits and piece size were checked in the 1.6.031 source. The layout may differ slightly between versions.</p>
-    </section>
-    <section aria-labelledby="limits-table">
-      <h2 id="limits-table">Characters per check, compared</h2>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th scope="col">Method</th><th scope="col">Per check</th><th scope="col">A 2,000-character text</th><th scope="col">Cost</th><th scope="col">Use it when</th></tr></thead>
-          <tbody>
-            <tr><th scope="row">Web checker (search results)</th><td>300</td><td>7 rounds</td><td>Free</td><td>You need a sentence or two checked fast</td></tr>
-            <tr><th scope="row">Web checker (dictionary page)</th><td>1,000</td><td>2 rounds</td><td>Free</td><td>You're on a PC with medium-length text</td></tr>
-            <tr><th scope="row">SugarSpeller Free</th><td>3,000</td><td>One pass</td><td>Free (with ads)</td><td>You want a whole essay answer checked on your phone</td></tr>
-            <tr><th scope="row">SugarSpeller Basic</th><td>4,000</td><td>One pass</td><td>Subscription (banner ads)</td><td>Your texts often run a little over 3,000</td></tr>
-            <tr><th scope="row">SugarSpeller Premium</th><td>7,000</td><td>One pass</td><td>Subscription (no ads)</td><td>You check several answers together</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <p><strong>Verdict:</strong> for text up to 3,000 characters on a phone, the free app is enough. For longer text, split it by question for free, or subscribe if you do this often. For one or two sentences, a web checker is fine and needs no install.</p>
-    </section>
-    <section aria-labelledby="limits">
-      <h2 id="limits">Limits and when it fails</h2>
-      <ul>
-        <li><strong>It is not unlimited.</strong> Free 3,000, Basic 4,000, Premium 7,000 characters. Spaces and line breaks count.</li>
-        <li><strong>It needs the internet.</strong> The app does not judge spelling itself. It sends the text to the Naver or Daum (Kakao) spell checker. Which one is used is set by the app's configuration server; if one fails, the app retries once with the other.</li>
-        <li><strong>Slow checks fail.</strong> If not every piece comes back within 30 seconds, the app stops and asks you to try again.</li>
-        <li><strong>Shared text loses line breaks.</strong> Text received through Share has runs of spaces and line breaks merged into single spaces. If paragraphs matter, paste into the box instead.</li>
-        <li><strong>The text-selection menu is for short text.</strong> Select text in another app and pick <strong>Spell check</strong>: up to 300 characters are checked in a small sheet; longer text is passed to the main screen.</li>
-        <li><strong>It fixes only what the checker catches.</strong> It does not judge whether a sentence reads well or is correct. Read it aloud once before you submit.</li>
-      </ul>
-    </section>
-    <section aria-labelledby="privacy">
-      <h2 id="privacy">Where your text goes</h2>
-      <p>Text you check is sent to the Naver or Daum (Kakao) spell checker. Only when you tap <strong>Why is it wrong?</strong>, the original words, the corrected words and the error type go through SugarMount's server (Google Firebase) to Google Vertex AI. Surrounding sentences are not sent. Keep this in mind for text with personal details, such as a cover letter. See the <a href="https://sugarmount21.com/en/privacy/sugarspeller/">SugarSpeller privacy policy</a> for details.</p>
-      <p>The text-selection menu is a standard Android feature that hands selected text to an app. The Android developer reference describes it as:</p>
-      <blockquote cite="https://developer.android.com/reference/android/content/Intent#ACTION_PROCESS_TEXT"><p>"Activity Action: Process a piece of text."</p></blockquote>
-      <p class="muted">Source: <a href="https://developer.android.com/reference/android/content/Intent#ACTION_PROCESS_TEXT" rel="noopener">Android Developers, Intent.ACTION_PROCESS_TEXT</a></p>
-    </section>
-    <section aria-labelledby="faq">
-      <h2 id="faq">FAQ</h2>
-      <div class="faq">
-        <details><summary>Is there a Korean spell checker with no character limit?</summary><div><p>SugarSpeller has limits too: 3,000 characters free, 4,000 with Basic and 7,000 with Premium. Split longer text by paragraph or question.</p></div></details>
-        <details><summary>Do spaces count?</summary><div><p>Yes. The app's count and limit include spaces and line breaks, so it can differ from a "without spaces" count on an application form.</p></div></details>
-        <details><summary>What happens if I paste more than 3,000 characters?</summary><div><p>The part past the limit does not go into the box. If the count reads "3000/3000", your text was cut; paste the rest and check it separately.</p></div></details>
-        <details><summary>Is my checked text saved?</summary><div><p>Originals and corrections are kept in the check history on your phone. Turn off the "Save check history" setting if you don't want new checks saved.</p></div></details>
-        <details><summary>Do I need an account?</summary><div><p>No sign-up is needed. Checking does need an internet connection.</p></div></details>
-      </div>
-    </section>
-    <section aria-labelledby="related">
-      <h2 id="related">Related articles</h2>
-      <ul>
-        <li><a href="https://sugarmount21.com/en/apps/doc-viewer/hwp-to-pdf/">Convert an HWP or HWPX file to PDF on Android</a></li>
-        <li><a href="https://sugarmount21.com/en/apps/doc-viewer/hwpx-open/">How to open an HWPX or HWP file on Android</a></li>
-        <li><a href="https://sugarmount21.com/en/apps/image-compress/id-photo-size/">Resize an ID photo for Korean application uploads</a></li>
-      </ul>
-    </section>
-    <section aria-labelledby="app">
-      <h2 id="app">Get SugarSpeller</h2>
-      <p>An Android app that fixes Korean spelling and word spacing in one pass, from pasted text, text shared from another app, or text picked from the selection menu. Free checks take up to 3,000 characters at a time.</p>
-      <div class="actions"><a class="button play-badge" href="https://play.google.com/store/apps/details?id=com.sugarmount.sugarspeller&amp;referrer=utm_source%3Dsugarmount21.com%26utm_medium%3Dhowto%26utm_campaign%3Dsugarspeller&amp;hl=en" rel="noopener">Get SugarSpeller on Google Play</a><a class="button button--outline" href="https://sugarmount21.com/en/apps/sugarspeller/">About SugarSpeller</a></div>
     </section>]]></description>
     <pubDate>Sun, 18 Oct 2026 09:00:00 +0900</pubDate>
   </item>
