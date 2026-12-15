@@ -10,7 +10,8 @@ import build  # noqa: E402
 # the AX notes on the fixed list (ax-notes-desk SEO-PLAN-14, 2026-12-05); the other five fixed pages have no such list
 FIXED_AX = ["/en/ax/android-assets-gz-suffix/", "/en/ax/build-measures-contrast/", "/en/ax/hwp-hancom-resave-check/",
             "/en/ax/integration-review-defects/", "/en/ax/llm-explain-cost-limits/", "/en/ax/result-card-tap-through/",
-            "/en/ax/string-version-compare/", "/en/ax/subagent-brief-rules/"]
+            "/en/ax/string-version-compare/", "/en/ax/subagent-brief-rules/",
+            "/ax/adsense-low-value-replicated-content/"]  # indexed 2026-12-12, added to the fixed list
 NEW = ("/en/ax/brand-new/", "BRAND NEW AX NOTE")
 
 
