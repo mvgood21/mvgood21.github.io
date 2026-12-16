@@ -6,7 +6,7 @@
   <description>One developer ships Android apps and games on Google Play with Claude Code. Release, build, Korean text and ad problems, with causes, fixes and numbers.</description>
   <language>en</language>
   <atom:link href="https://sugarmount21.com/en/ax/rss.xml" rel="self" type="application/rss+xml"/>
-  <lastBuildDate>Wed, 16 Dec 2026 09:00:00 +0900</lastBuildDate>
+  <lastBuildDate>Thu, 17 Dec 2026 09:00:00 +0900</lastBuildDate>
   <item>
     <title>Android PDF fling stutter that frame stats missed – SugarMount</title>
     <link>https://sugarmount21.com/en/ax/pdf-scroll-stutter-measure/</link>
@@ -2880,9 +2880,43 @@ git log --exclude=refs/stash --all --no-merges --since=$S --until=$U -i -E --gre
       <p>In the spell checker, the 51 trailer-less commits made after the first trailer but before the session logs start (23 merges, 28 single-parent commits) stay undecided. The 24 code commits among them added 5,749 lines of Kotlin and Java, while the 39 trailer commits of the same weeks added 14,762. Why a trailer count is not a share of code lines is covered in <a href="https://sugarmount21.com/en/ax/commit-messages-701/">the 701-commit note</a>.</p>
       <p>With squash merges, one pull request becomes one commit, and the trailer depends on the tool of whoever presses the merge button. In repositories with many contributors, each person's commit habits make the ratio harder to read. Tools that keep no session logs, or setups that delete them, rule out the cross-check entirely. In a GitLab survey of 1,528 developers and technology buyers in six countries, released on June 23, 2026, 43% said they cannot reliably tell AI-generated code from human-written code (<a href="https://about.gitlab.com/press/releases/2026-06-23-gitlab-research-reveals-organizations-are-generating-ai-code-faster-than-they-can-control-it/">GitLab press release</a>).</p>
     </section>
-    <section aria-labelledby="next">
-      <h2 id="next">What we will check next</h2>
-      <p>When we checked on October 25, the spell checker's instruction file said nothing about trailers. Once a rule for merges and reverts is written down, the trailer-less merges have to be counted again to see whether it worked.</p>
+    <section aria-labelledby="recheck">
+      <h2 id="recheck">Update (December 17): the share rose, but merges still miss the trailer</h2>
+      <p>We recounted the same four repositories over two windows of just under two months, split at October 25. The trailer share went from 92.6% to 98.5%. Among merges alone, though, 46 of 76 lacked the trailer before and 9 of 11 lack it now. The share rose because merges, which tend to lose the trailer, fell from 76 to 11.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Four repositories combined</th><th>Sep 1 to Oct 24</th><th>Oct 25 to Dec 16</th></tr></thead>
+        <tbody>
+          <tr><td>All commits</td><td>663</td><td>662</td></tr>
+          <tr><td>With the trailer</td><td>614 (92.6%)</td><td>652 (98.5%)</td></tr>
+          <tr><td>Merges without it</td><td>46 of 76</td><td>9 of 11</td></tr>
+          <tr><td>Single-parent commits without it</td><td>3 of 587</td><td>1 of 651</td></tr>
+        </tbody>
+      </table></div>
+      <p>All nine merges without the trailer line up with an agent git command in the session logs. In the P2P chat app on November 16, the agent put the trailer on a docs commit and left it off the <code>git merge --no-ff -m</code> it ran next in the same command line. That repository had the trailer on all 18 of its merges between September 1 and October 24. The one single-parent commit without it came from a script that saves changes left behind by a scheduled run.</p>
+      <p>As of December 17, none of the four repositories has an instruction file with a merge rule, so we still cannot say whether writing one down would help.</p>
+    </section>
+    <section aria-labelledby="hook">
+      <h2 id="hook">Adding the trailer to merges and reverts with a git hook</h2>
+      <p>To stop relying on the agent to remember, we wrote a <code>prepare-commit-msg</code> hook, which git runs before it finalizes a commit message, and tried it in a scratch repository (Windows, git 2.45.2). The first version added the trailer to any commit the agent ran that lacked one, and it got two things wrong.</p>
+      <ul>
+        <li>When a merge has no conflict, its message file ends without a newline, so the trailer landed directly under the subject with no blank line. Git read the subject as <code>Merge branch 'f1' Co-Authored-By: …</code>, and its trailer parser counted zero trailers.</li>
+        <li>When the agent cherry-picked or rebased a commit a person had made, that commit got the Claude trailer too.</li>
+      </ul>
+      <p>The version below acts only on merges and reverts, and adds the missing newline first.</p>
+      <pre><code>#!/bin/sh
+# .git/hooks/prepare-commit-msg  ($1 = message file, $2 = source)
+[ -n "$CLAUDE_CODE_CHILD_SESSION" ] || exit 0
+[ "$2" = "merge" ] ||
+  git rev-parse -q --verify MERGE_HEAD &gt;/dev/null ||
+  git rev-parse -q --verify REVERT_HEAD &gt;/dev/null ||
+  grep -q '^This reverts commit ' "$1" || exit 0
+grep -qi '^Co-Authored-By: Claude' "$1" &amp;&amp; exit 0
+[ -n "$(tail -c1 "$1")" ] &amp;&amp; echo &gt;&gt; "$1"
+git interpret-trailers --in-place \
+  --trailer "Co-Authored-By: Claude &lt;noreply@anthropic.com&gt;" "$1"</code></pre>
+      <p>A default merge, a <code>-m</code> merge and a revert all got the trailer, and git's parser read it in each. So did merges and reverts finished with <code>git commit -m</code> after a conflict or <code>--no-commit</code>. Messages that already have the trailer are left alone, and so are ordinary commits by a person that the agent cherry-picks or rebases. Some cases are still wrong: a revert a person made gets the trailer if the agent cherry-picks, rebases or amends it, and so does a person's merge that the agent replays with <code>git rebase --rebase-merges</code>.</p>
+      <p>In the hook's first check, do not replace <code>CLAUDE_CODE_CHILD_SESSION</code> with <code>CLAUDECODE</code>. According to the <a href="https://code.claude.com/docs/en/env-vars">Claude Code docs</a>, IDE extensions set <code>CLAUDECODE</code> in their integrated terminals as well, so a merge you type there would be marked as the agent's. <code>CLAUDE_CODE_CHILD_SESSION</code> needs version 2.1.172 or later; on older versions the hook adds nothing.</p>
+      <p>Cloning does not copy <code>.git/hooks</code>, so install the hook on each machine or share it through <code>core.hooksPath</code>. We have not installed it in the four repositories yet, and our tests did not include git-flow or squash merges.</p>
     </section>
     <aside class="ax-cta" aria-labelledby="ax-cta-h"><p class="ax-cta-title" id="ax-cta-h">Questions, consulting or collaboration</p><p>Email us with a question about this note, consulting on app development or on adopting AI agents such as Claude Code, or a collaboration idea.</p><p><a class="button" href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20Commits%20without%20a%20Co-Authored-By%20trailer%3A%20the%20agent%20made%2026%20of%20the%2029%20we%20could%20check">Email us</a> <span class="muted">sugarmount21@gmail.com</span> · <a href="https://sugarmount21.com/en/ax/rss.xml">Subscribe via RSS</a></p></aside>
     <section aria-labelledby="faq">
@@ -2893,7 +2927,7 @@ git log --exclude=refs/stash --all --no-merges --since=$S --until=$U -i -E --gre
         <details><summary>Can a merge commit carry a Co-Authored-By trailer?</summary><div><p>It can if you pass the message yourself with <code>git merge --no-ff -m "message"</code> and put the trailer on its last line. After a merge conflict, add the same line to the <code>git commit -m</code> that concludes the merge.</p></div></details>
       </div>
     </section>
-    <p class="note">Checked 2026-10-25. Git history of four repositories (cutoff fixed at the end of October 24, KST), Claude Code session logs kept on this PC, and the GitHub pull request list. Author names and session IDs are left out.</p>
+    <p class="note">Checked 2026-10-25, updated 2026-12-17. Git history of four repositories (cutoff fixed at the end of October 24, KST, and December 16 for the update), Claude Code session logs kept on this PC, and the GitHub pull request list. Author names and session IDs are left out.</p>
     <p class="muted">This note is written from values SugarMount measured itself; an AI coding agent was used to draft it.</p>
     <section aria-labelledby="ax-related-heading">
       <h2 id="ax-related-heading">More AX notes</h2>
