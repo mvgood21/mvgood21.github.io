@@ -1160,7 +1160,8 @@ for f, bl in sorted(pages.items()):
       <p class="lead">Adding an LLM to an app means choosing a model, a billing path and a spending cap. Our spelling app picked its model with a 59-case eval, and its server function stops calling the LLM after 3,000 calls a day.</p>
     <p class="note ax-series-line"><a href="https://sugarmount21.com/en/ax/series/llm-in-apps/">Adding an LLM to an app</a> 1/4</p>
       <p>The first eval run on the night of September 27, 2026 failed on all 59 calls with HTTP 402. It used an AI Studio key that the coding agent had said around noon that day would be billed against our Firebase credit, and we were in the middle of giving our Korean spelling app <a href="https://sugarmount21.com/en/apps/sugarspeller/">SugarSpeller</a> its first server function and LLM. After the key was replaced with Vertex AI, gemini-3.8-flash gave a correct reason for all 59 corrections (the right rule for 54), with a p95 latency of 4.3 seconds and a cost of $0.93 per 1,000 calls. In the two weeks after the October 1 release, 3.7% of users who ran a check tapped the button; among users who had opened the correction sheet, it was 41%.</p>
-      <p class="note">Sources: the design doc in the app repository (approved 2026-09-27), git history, the release decision log and the work log. Usage is from GA4; cost is from the usage records the function writes (checked 2026-11-02, times in UTC+9).</p>
+      <p>We corrected the billing section on December 17, 2026. If you signed up for the Google Cloud free trial or upgraded to a paid account on or after November 16, 2026, the $300 credit can't pay for Vertex AI, just as it can't pay for the Gemini API in AI Studio. The button usage we re-measured in November and the 2027 prices are also new.</p>
+      <p class="note">Sources: the design doc in the app repository (approved 2026-09-27), git history, the release decision log and the work log. Usage is from GA4; cost is from the usage records the function writes (checked 2026-11-02, times in UTC+9). Usage for October 20 to November 6 is from the November 7 review; credit terms and prices are from Google's documentation (checked 2026-12-17).</p>
     </section>
     <section aria-labelledby="eval">
       <h2 id="eval">The 59-case eval: flash-lite at 78%, 3.8-flash at 100%</h2>
@@ -1180,10 +1181,21 @@ for f, bl in sorted(pages.items()):
     <section aria-labelledby="billing">
       <h2 id="billing">The AI Studio key never touched the $300 credit</h2>
       <p>The 402 came from billing. The error read <code>Your prepayment credits are depleted</code>, and authentication had succeeded. In this project, AI Studio billing was prepaid only, so it had no link to the 90-day $300 free-trial credit (held in Cloud Billing) that came with moving the Firebase project to the pay-as-you-go Blaze plan.</p>
-      <p>At 12:01 the agent wrote that with the $300 credit, paid-tier Gemini API usage would be billed to the same project, and ten minutes later it produced a table showing the credit applied to both. The spec switched to keyless Vertex AI at 12:18, then at 12:21 went back to an AI Studio key the operator had already created, on the grounds that it shared the billing account.</p>
-      <p>The function, the quota code and the cache were all tested against a fake provider during the day, so the first real Gemini call was the eval run around 10 p.m. When the agent reported the 402 at 22:04, its first recommendation was to buy AI Studio prepaid credit (minimum $5). At 22:06 the operator asked why, if the $300 was supposed to cover it. The agent then said its earlier explanation was wrong: AI Studio keys used to bill a project's Cloud billing account after the fact, and this project didn't work that way.</p>
-            <p>A commit at 22:10 moved Gemini authentication to Vertex AI with ADC (Application Default Credentials, the service account the code already runs as). Vertex bills through Cloud Billing, which per the design doc is where the credit applies, and there is no API key to store or rotate. The deploy 49 minutes later hit one more snag: declaring an unused secret on the function was enough to make the deploy query Secret Manager and fail with 403, so the secret is now declared only in key mode.</p>
+      <p>At 12:01 the agent wrote that with the $300 credit, paid-tier Gemini API usage would be billed to the same project, and ten minutes later it produced a table saying the same. The spec switched to keyless Vertex AI at 12:18, then at 12:21 went back to an AI Studio key the operator had already created, on the grounds that it shared the billing account.</p>
+      <p>The function, the quota code and the cache were all tested against a fake provider during the day, so the first real Gemini call was the eval run around 10 p.m. When the agent reported the 402 at 22:04, its first recommendation was to buy AI Studio prepaid credit (minimum $5). At 22:06 the operator asked why, if the $300 was supposed to cover it. The agent then said its earlier explanation was wrong.</p>
+            <p>A commit at 22:10 moved Gemini authentication to Vertex AI with ADC (Application Default Credentials, the service account the code already runs as). Vertex bills through Cloud Billing, which the design doc listed as the path the credit covers, and there is no API key to store or rotate. The deploy 49 minutes later hit one more snag: declaring an unused secret on the function was enough to make the deploy query Secret Manager and fail with 403, so the secret is now declared only in key mode.</p>
       <p>Before building an LLM feature, make one real call and check which bill it lands on. A 200 response does not say which balance paid for it. After the move to Vertex, this app computed its cost from token counts the function records times the list price, and the repository has no record of the credit deduction being checked against a billing report.</p>
+      <h3>Update (checked December 17): sign up or upgrade from November 16, and the credit excludes Vertex AI too</h3>
+      <p>Whether the credit can cover Vertex AI now depends on your dates. Google's <a href="https://docs.cloud.google.com/free/docs/free-cloud-features">free trial documentation</a> lists what the $300 credit can't pay for, and Gemini platform (formerly Vertex AI) is on that list with a date condition.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Trial sign-up and paid upgrade</th><th>Vertex AI</th><th>Gemini API in AI Studio</th></tr></thead>
+        <tbody>
+          <tr><td>Signed up by November 15, 2026, and upgraded by then or not yet</td><td>Not excluded (we haven't confirmed a deduction)</td><td>Credit can't pay</td></tr>
+          <tr><td>Either one on or after November 16, 2026</td><td>Credit can't pay</td><td>Credit can't pay</td></tr>
+        </tbody>
+      </table></div>
+      <p>If you haven't upgraded yet, upgrading now puts you in the second row. If you are starting on a paid account today, assume the first call costs real money and set the call cap first. Vertex AI still saves you from managing an API key.</p>
+      <p>Our project moved to Blaze on September 27, so we place it in the first row, though we haven't checked the billing account's own upgrade date. If the trial also began that day, the credit runs out 90 days later, around December 26 by our calculation.</p>
     </section>
     <section aria-labelledby="cap">
       <h2 id="cap">The function refuses LLM calls past 3,000 a day</h2>
@@ -1200,7 +1212,7 @@ for f, bl in sorted(pages.items()):
       </table></div>
       <p>The day rolls over at midnight Korea time. The day key is computed by adding nine hours to UTC milliseconds rather than trusting the server's time zone. The global cap counts LLM attempts, not requests: retries and hedged duplicates each count, and only attempts that failed before billing (network errors and the like) are given back. Timeouts stay counted, because the provider may already have charged for them.</p>
       <p>A budget alert sends an email and does not stop charges, which is why the design doc calls the 3,000-call cap the real safeguard. At the eval price ($0.93), a full day at the cap is about $2.8; with the longer v3 prompt from September 28 (about $1.1 per 1,000) it is about $3.3 by our calculation. A call cap works as a money cap only because each call is bounded: the original and corrected words are limited to 60 code points each, and the output to 160 tokens. The agent's morning estimate (under 0.1 won per call, under 1,000 won a month) used flash-lite prices; the chosen model costs 3.4 times flash-lite v1 per 1,000 calls.</p>
-      <p>In the first release stage the function trusts the app's claim that the user subscribes. A forged claim buys 95 extra explanations a day at under 10 won (well under a cent), so receipt checks were deferred. Putting the daily total document in the same transaction as the user's quota made concurrent requests die on lock timeouts, and on September 28 the total moved outside the transaction. As a result, the global cap can overshoot by the number of requests in flight.</p>
+      <p>In the first release stage the function trusts the app's claim that the user subscribes. A forged claim buys only 95 extra explanations a day. The design doc put that at under 10 won (less than a cent) and deferred receipt checks; at the v3 price it is about 150 won (10 cents). Putting the daily total document in the same transaction as the user's quota made concurrent requests die on lock timeouts, and on September 28 the total moved outside the transaction. As a result, the global cap can overshoot by the number of requests in flight.</p>
       <p>Remote Config refreshed only on the launcher screen, and people who used only the mini window (opened from text selection in another app) never pass through it, so switching off <code>explain_enabled</code> would have left their button in place. The September 29 release review caught it, and the mini window now fetches config before it opens the sheet.</p>
     </section>
     <section aria-labelledby="cold-start">
@@ -1210,11 +1222,22 @@ for f, bl in sorted(pages.items()):
     </section>
     <aside class="ax-cta ax-cta--inline"><p>Running into the same problem? Email us what you are seeing and we will reply. <a href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20The%20first%20LLM%20feature%20in%20a%20spell-check%20app%3A%20cost%2C%20model%20evaluation%20and%20daily%20caps%20for%20%22Why%20is%20this%20wrong%3F%22">Email us</a></p></aside>
     <section aria-labelledby="usage">
-      <h2 id="usage">3.7% of checking users, 41% of sheet openers</h2>
+      <h2 id="usage">Button usage: 3.7% before the tap hint, 7.1% after</h2>
       <p>The decision rule went into the decision log before release. Fourteen days in, if 8% or more of users who ran a check tapped the button, keep it; under 3%, test a new position and wording. The October 17 review (October 2 to 16, app 1.6.025 or later) counted 56 of 1,527 checking users, 3.7%, with 77 requests. That sits between the two thresholds.</p>
-      <p>Over the same period, 138 users (9.0%) tapped a corrected word to open the sheet, and 56 of them pressed the button. 41% of people who reached the sheet wanted the reason, so the bottleneck was finding the sheet rather than the button. Version 1.6.031, rolled out in stages from October 18, added a one-time hint that the highlighted words can be tapped.</p>
+      <p>Over the same period, 138 users (9.0%) tapped a corrected word to open the sheet. Of the people who reached the sheet, 41% wanted the reason, so the bottleneck was finding the sheet rather than the button. Version 1.6.031, rolled out in stages from October 18, added a one-time hint that the highlighted words can be tapped.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>GA4 users</th><th>Before the hint (Oct 2 to 16)</th><th>After (Oct 20 to Nov 6)</th></tr></thead>
+        <tbody>
+          <tr><td>Ran a check</td><td>1,527</td><td>1,826</td></tr>
+          <tr><td>Opened the sheet</td><td>138 (9.0%)</td><td>281 (15.4%)</td></tr>
+          <tr><td>Requested an explanation</td><td>56 (3.7%)</td><td>130 (7.1%)</td></tr>
+          <tr><td>Requests among sheet openers</td><td>41%</td><td>46%</td></tr>
+        </tbody>
+      </table></div>
+      <p>The share of users who opened the sheet rose from 9.0% to 15.4%, while requests among those who opened it went from 41% to 46%. That fits our reading that finding the sheet was the bottleneck. The second period is three days longer, the log gives no app-version filter for it, and there was no comparison group without the hint, so we can't credit the hint with the whole rise.</p>
+      <p>The hint's own pass mark was 15% opening the sheet and 6% requesting an explanation, among users who saw it. The November 7 review, six days late, passed it, recording 20.9% and 9.7%. Both are upper bounds: the users counted as opening the sheet or requesting an explanation include some who never saw the hint. Measured against everyone who ran a check, 7.1% is still short of the 8% we set before release for keeping the button as is.</p>
       <figure class="ax-fig"><img src="https://sugarmount21.com/assets/apps/sugarspeller/long-text-check-2-ko.webp" width="360" height="763" alt="SugarSpeller's Korean screen: tapping a corrected phrase opens a sheet headed &quot;Here's what we fixed&quot;, with the original words struck through, the corrected words in red, a one-line reason and an OK button." loading="lazy"><figcaption>The sheet that opens when you tap a corrected phrase, in the app's Korean UI (a real screen from the app page, taken before the AI button existed). Its heading reads "Here's what we fixed", followed by the original, the correction and the reason. The "Why is this wrong?" button and its answer appear between the corrected line and the OK button.</figcaption></figure>
-      <p>With about 8 requests a day, the 14-day cache hit rate was 11% against a 40% target. How the shared cache key was built is covered in <a href="https://sugarmount21.com/en/ax/llm-cache-no-context/">the blind A/B that let us stop sending context to the LLM</a>.</p>
+      <p>With about 8 requests a day, the 14-day cache hit rate was 11% as of October 28, against a 40% target. How the shared cache key was built is covered in <a href="https://sugarmount21.com/en/ax/llm-cache-no-context/">the blind A/B that let us stop sending context to the LLM</a>.</p>
     </section>
     <section aria-labelledby="limits">
       <h2 id="limits">Mass-created anonymous accounts hit only the global cap</h2>
@@ -1224,7 +1247,7 @@ for f, bl in sorted(pages.items()):
     <section aria-labelledby="steps">
       <h2 id="steps">Adding the same feature to your app</h2>
       <ol>
-        <li>Make one real model call through a path that bills to Cloud Billing (Vertex AI here). On 402 or 403, stop and settle the billing path first. On 200, check the billing report for the credit deduction.</li>
+        <li>Make one real model call through a path that bills to Cloud Billing (Vertex AI here). On 402 or 403, stop and settle the billing path first. On 200, check the billing report to see whether the credit paid or you were charged.</li>
         <li>Pull about 50 cases from your app's test data and put accuracy, p95 and cost per 1,000 calls for each candidate in one table. Write the pass mark first, and set the thinking budget of thinking models to 0.</li>
         <li>Expose one callable function that requires anonymous auth, with three limits (free per user, subscriber ceiling, global) keyed by day in your users' time zone. Keep the limits in a document you can change without a deploy, with 0 meaning closed.</li>
         <li>Cap input length and output tokens.</li>
@@ -1239,15 +1262,24 @@ maxOutputTokens: MAX_OUTPUT_TOKENS,
 thinkingConfig: { thinkingBudget: 0 },</code></pre>
     </section>
     <section aria-labelledby="next">
-      <h2 id="next">Still open: usage after the tap hint, and a price doubling</h2>
-      <p>The tap hint in 1.6.031 is judged by whether 6% or more of users who saw it request an explanation. The review was due November 1, and as of November 2 the log has no row for it yet. 3.8-flash is scheduled to double in price on January 1, 2027, to $1.50 input and $7.50 output per million tokens; on that day the prices and the worst-day figure need recalculating. We also haven't seen a real bill yet, since the 90-day credit is still running.</p>
+      <h2 id="next">The price doubles on January 1, 2027</h2>
+      <p>On <a href="https://cloud.google.com/vertex-ai/generative-ai/pricing">Google's price list</a>, the introductory price of 3.8-flash is $0.75 input and $3.75 output per million tokens through December 31, 2026. From the next day it is $1.50 and $7.50 (checked 2026-12-17).</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>With the v3 prompt</th><th>2026</th><th>2027 (calculated)</th></tr></thead>
+        <tbody>
+          <tr><td>Per 1,000 calls</td><td>about $1.1</td><td>about $2.2</td></tr>
+          <tr><td>A full day at the 3,000-call cap</td><td>about $3.3</td><td>about $6.6</td></tr>
+        </tbody>
+      </table></div>
+      <p>LLM calls on October 26 and 27 cost $0.020 in total, so the same usage would cost about $0.040 at the new price. To hold the worst day at this year's level, we can lower the cap to 1,500 in the Firestore document.</p>
+      <p>The November 7 review has no cache hit rate for the period after the hint. We also haven't checked an actual bill yet.</p>
     </section>
     <aside class="ax-cta" aria-labelledby="ax-cta-h"><p class="ax-cta-title" id="ax-cta-h">Questions, consulting or collaboration</p><p>Email us with a question about this note, consulting on app development or on adopting AI agents such as Claude Code, or a collaboration idea.</p><p><a class="button" href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20The%20first%20LLM%20feature%20in%20a%20spell-check%20app%3A%20cost%2C%20model%20evaluation%20and%20daily%20caps%20for%20%22Why%20is%20this%20wrong%3F%22">Email us</a> <span class="muted">sugarmount21@gmail.com</span> · <a href="https://sugarmount21.com/en/ax/rss.xml">Subscribe via RSS</a></p></aside>
     <nav class="box ax-series-box" aria-label="Series contents"><p><strong><a href="https://sugarmount21.com/en/ax/series/llm-in-apps/">Adding an LLM to an app: all 4 parts</a></strong></p><ol><li value="2"><a href="https://sugarmount21.com/en/ax/llm-cache-no-context/">A shared LLM cache could have frozen a prompt injection: the blind A/B that let us stop sending context</a></li></ol></nav>
     <section aria-labelledby="faq">
       <h2 id="faq">FAQ</h2>
       <div class="faq">
-        <details><summary>Can Firebase Blaze credit pay for the Gemini API?</summary><div><p>Per the design doc, only Vertex AI is on the credit path in this project; we haven't confirmed it on an invoice yet. The AI Studio key was on prepaid-only billing, so all 59 eval calls on September 27, 2026 were rejected with 402.</p></div></details>
+        <details><summary>Can Firebase Blaze credit pay for the Gemini API?</summary><div><p>No, if you signed up for the free trial or upgraded to a paid account on or after November 16, 2026. If you signed up earlier and either upgraded before that date or haven't upgraded yet, Vertex AI is not excluded, though we haven't confirmed a deduction ourselves. Gemini API costs in AI Studio are excluded whatever the date.</p></div></details>
         <details><summary>How do you cap the cost of an LLM feature?</summary><div><p>Count LLM calls inside the function and refuse them past a daily limit. A budget alert only sends an email. This app closes at 3,000 calls a day, and one Firestore document can change that number or set it to 0 without a deploy.</p></div></details>
       </div>
     </section>
