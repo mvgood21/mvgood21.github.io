@@ -33,6 +33,8 @@ python tools/build.py --check      # exit 1 if a rebuild would change anything O
 python tools/ax_figures.py && python tools/ax_cover.py && python tools/ax_figures.py --sync-html
                                    # after a figure spec or the figure look changes: figures, covers, then the
                                    # <img> width/height in ax/*/ and en/ax/*/ set to the new pixel sizes
+python tools/og_check.py           # exit 1 if a committed share image is not what og.py draws now (about 1 minute);
+                                   # run after changing a screenshot, an icon or a title: --check never looks at images
 python tools/checks.py --file <path>   # read-only checks for content authors (title, description, <main>)
 python -m unittest discover -s tools/tests
 python tools/indexnow.py           # dry run: URLs whose modified date is today; --send only with owner approval
