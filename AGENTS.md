@@ -88,6 +88,10 @@ Facts on app pages, articles and policies are checked against these repositories
 - Policies describe the actual code. Don't add claims the code doesn't back.
 - No home address, phone number or secrets anywhere. Privacy officer is listed as "Simpest".
 - Several Claude sessions edit this repo. Pull before editing, keep changes small, run `--check` before committing.
+- `git push` runs `python tools/build.py --check` on every pushed commit (a `pre-push` hook in the shared
+  `.git/hooks/`, used by every worktree; installed 2026-12-17, AXN-1217-2) and stops the push if it fails.
+  If a failure is already on `main`, fix it first instead of pushing around it. Give the push command a timeout
+  of 5 minutes or more: the check takes 1-2 minutes, longer when the PC is busy. Removing that one hook file undoes this.
 - Design tokens and components live in `assets/site.css` (SDS; demo at `/design/`); each app's accent comes from `apps.json`
   through the generated `assets/sds-apps.css` and `data-app="<id>"` on `<main>`. Fonts are self-hosted (no external origin).
   `/en/` pages use the `Pretendard Latin` family (two subsets, about 62 KB); any other glyph there falls back to the system
