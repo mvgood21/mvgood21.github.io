@@ -5693,13 +5693,36 @@ done</code></pre>
       <ul>
         <li>Start from cleared app data (<code>pm clear</code>). A script that writes progress first skips the screens a new player sees.</li>
         <li>Fix the seed, so you can replay the failing event sequence and confirm the fix with the same seed.</li>
-        <li>Make the pass condition a number: zero <code>FATAL EXCEPTION</code> lines and zero ANRs for your own package.</li>
+        <li>Make the pass condition a number: zero crashes and zero ANRs for your own package.</li>
         <li>Always run it when the manifest, a permission or a system-service call changes. This crash came from exactly that kind of change.</li>
+        <li>Clear the log with <code>adb logcat -b all -c</code>. Plain <code>-c</code> leaves the events buffer, where ANRs are recorded (<a href="https://sugarmount21.com/en/ax/fresh-install-monkey-test/#next">December 18 update</a>).</li>
       </ul>
     </section>
     <section aria-labelledby="next">
-      <h2 id="next">What is still open</h2>
-      <p>Arrow Knots' monkey script still counts every <code>FATAL EXCEPTION</code> on the device and ignores ANRs. It should match the block game's script and count only its own process's crashes plus ANRs. Several agent sessions share the same phones, so another app's crash failing our run is the first thing to fix.</p>
+      <h2 id="next">Update (checked December 18): six ways of counting crashes and ANRs</h2>
+      <p>On October 19 the open item was to make the Arrow Knots script count the way the block game's script does. On December 18 the game repository showed that neither file had changed since October 18 (one Firebase line), so that never happened. After the work moved from WSL to native Windows, an October 21 commit switched the Python device scripts to the adb on PATH. The two shell scripts kept their first line, <code>ADB=/mnt/c/...</code>. Git Bash has no <code>/mnt/c</code>, so both stop at the first adb call.</p>
+      <p>The agent session logs hold nine monkey runs with results between October 22 and December 5. None ran a script as it was. Three ran a script after <code>sed</code> rewrote the ADB line, and six were typed out on the spot. So what counted as a crash or an ANR changed from run to run.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>How crashes and ANRs were counted</th><th>Runs</th><th>When it is wrong</th></tr></thead>
+        <tbody>
+          <tr><td>Every <code>FATAL EXCEPTION</code> on the device, no ANR count</td><td>1 (Arrow Knots 1.2.6)</td><td>Counts other apps' crashes, never sees an ANR</td></tr>
+          <tr><td>Every <code>FATAL EXCEPTION</code> and every <code>ANR in</code> on the device</td><td>2</td><td>Counts other apps' crashes and ANRs</td></tr>
+          <tr><td>Every <code>FATAL EXCEPTION</code>, ANRs of the app only</td><td>1</td><td>Counts other apps' crashes</td></tr>
+          <tr><td>The app's <code>Process:</code> line and its <code>am_anr</code> in the events buffer</td><td>3</td><td>Misses native crashes, counts ANRs from before the run</td></tr>
+          <tr><td>The app's <code>Process:</code> line, <code>am_anr</code> for any app</td><td>1</td><td>Counts other apps' ANRs</td></tr>
+          <tr><td><code>Process:</code> lines starting with the app's name</td><td>1</td><td>Also counts the debug build's crashes</td></tr>
+        </tbody>
+      </table></div>
+      <p>The Arrow Knots 1.2.6 commit (November 15) says "monkey 3x800, 0 FATAL/ANR". The monkey run in that session was the Arrow Knots script with the <code>sed</code> fix, and it printed three <code>fatal=0</code> lines. ANRs were counted once, seconds before the commit, by a separate command over the events buffer: 0. That is a count over a buffer that had never been cleared, not a per-seed count.</p>
+      <p>The block game's script miscounted too. It clears the log with <code>adb logcat -c</code> before each seed, and that clears only the default buffers (main, system, crash and, on some devices, kernel). The events buffer, where <code>am_anr</code> lands, stays. On an Android 15 emulator the events buffer went from 267 lines to 273 after <code>-c</code>, and only <code>-b all -c</code> brought it down to 27. An ANR from an earlier seed or an earlier run fails the next seed. A Java crash leaves a <code>Process: package,</code> line, but a native crash leaves <code>&gt;&gt;&gt; package &lt;&lt;&lt;</code> in the crash buffer. None of the six methods looked for that line.</p>
+      <p>Now there is one way to count: no hard-coded adb path, all buffers cleared before each seed, Java and native crashes of the app from the crash buffer, ANRs of the app from the events buffer. These are the lines that changed.</p>
+<pre><code>ADB=${ADB:-adb}
+P=${PKG//./\\.}
+$ADB logcat -b all -c
+$ADB shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
+crash=$($ADB logcat -d -b crash | grep -cE "Process: $P,|&gt;&gt;&gt; $P &lt;&lt;&lt;")
+anr=$($ADB logcat -d -b events | grep -cE "am_anr.*,$P,")</code></pre>
+      <p>On an Android 15 emulator, against the clock app with three seeds of 300 events, the script reported 0 for every seed and exited 0, and it counted a crash forced with <code>am crash</code> as 1. On a test log holding another app's crash, a crash of the monkey tool, one ANR of the app, one ANR of another app and one native crash of the app, only this method got 1 crash and 1 ANR. The two scripts in the game repository are not fixed yet, and this version has not run against the games on a phone.</p>
     </section>
     <aside class="ax-cta" aria-labelledby="ax-cta-h"><p class="ax-cta-title" id="ax-cta-h">Questions, consulting or collaboration</p><p>Email us with a question about this note, consulting on app development or on adopting AI agents such as Claude Code, or a collaboration idea.</p><p><a class="button" href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20The%20agent%20said%20it%20was%20tested.%20The%20game%20crashed%20on%20the%20first%20tutorial%20tap%3A%20a%20missing%20VIBRATE%20permission%20and%20the%20fresh-install%20monkey%20test">Email us</a> <span class="muted">sugarmount21@gmail.com</span> · <a href="https://sugarmount21.com/en/ax/rss.xml">Subscribe via RSS</a></p></aside>
     <nav class="box ax-series-box" aria-label="Series contents"><p><strong><a href="https://sugarmount21.com/en/ax/series/green-but-broken/">When green does not mean tested: all 6 parts</a></strong></p><ol><li value="2"><a href="https://sugarmount21.com/en/ax/zero-expect-e2e-runners/">AI agent says all tests pass: 7 E2E runners with zero expect()</a></li></ol></nav>
