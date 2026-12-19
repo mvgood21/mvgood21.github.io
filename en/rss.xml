@@ -90,7 +90,7 @@
       <ul>
         <li><a href="https://sugarmount21.com/en/ax/subscription-details-94-percent/">A month of &#x27;temporary error&#x27;: our subscription details screen never waited for products, and 1 of 16 users started checkout</a></li>
         <li><a href="https://sugarmount21.com/en/ax/interstitial-frequency-timeline/">We set interstitial frequency from device timelines, and tutorials don&#x27;t count</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/play-staged-rollout-completed/">A 20% staged rollout went out at 100%: a completed release in the Play Publisher API cannot go back to staged</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/play-staged-rollout-completed/">A 20% staged rollout went out at 100%: Play refused a direct switch from completed back to 20%</a></li>
         <li><a href="https://sugarmount21.com/en/ax/app-open-ad-lifecycle/">AdMob app open ads: requests 2x, impressions flat</a></li>
         <li><a href="https://sugarmount21.com/en/ax/wsl-to-windows-claude-code/">Claude Code on WSL vs native Windows: what changed after the move</a></li>
         <li><a href="https://sugarmount21.com/en/ax/market-check-before-app/">We built three photo apps before checking the market: this year&#x27;s new apps had a median of 1,166 installs</a></li>
@@ -279,7 +279,7 @@ pos = np.where(ok, ((q[:, 0] &lt;&lt; 10) | (q[:, 1] &lt;&lt; 5) | q[:, 2]) * 2,
         <li><a href="https://sugarmount21.com/en/ax/subscription-details-94-percent/">A month of &#x27;temporary error&#x27;: our subscription details screen never waited for products, and 1 of 16 users started checkout</a></li>
         <li><a href="https://sugarmount21.com/en/ax/interstitial-frequency-timeline/">We set interstitial frequency from device timelines, and tutorials don&#x27;t count</a></li>
         <li><a href="https://sugarmount21.com/en/ax/interstitial-high-ctr-decision/">We kept a 79% AdMob interstitial CTR under watch</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/play-staged-rollout-completed/">A 20% staged rollout went out at 100%: a completed release in the Play Publisher API cannot go back to staged</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/play-staged-rollout-completed/">A 20% staged rollout went out at 100%: Play refused a direct switch from completed back to 20%</a></li>
         <li><a href="https://sugarmount21.com/en/ax/windows-harness-claude-code-install/">Install Claude Code on Windows: Git to first run</a></li>
         <li><a href="https://sugarmount21.com/en/ax/market-check-before-app/">We built three photo apps before checking the market: this year&#x27;s new apps had a median of 1,166 installs</a></li>
       </ul>
@@ -5008,10 +5008,10 @@ Mem:              13           8           2           0           2           4
     <description><![CDATA[<section class="hero">
     <figure class="ax-cover-art"><img src="https://sugarmount21.com/assets/ax/cover/play-staged-rollout-completed-en.webp" width="1200" height="900" alt="" fetchpriority="high" decoding="async"></figure>
       <span class="eyebrow">AX notes · Incident</span>
-      <h1>A 20% staged rollout went out at 100%: a completed release in the Play Publisher API cannot go back to staged</h1>
-      <p class="lead">Drop the fraction from a staged rollout through the Play Publisher API and the release is committed as completed, with no way back to 20%. Read back status and userFraction before you commit.</p>
+      <h1>A 20% staged rollout went out at 100%: Play refused a direct switch from completed back to 20%</h1>
+      <p class="lead">Lose the fraction in a Play Publisher API rollout and the release is committed as completed. Our request to set it straight back to 20% was refused; the documented route is to halt it first.</p>
     <p class="note ax-series-line"><a href="https://sugarmount21.com/en/ax/series/sugarspeller-maintenance/">Reworking a long-running spelling app</a> 6/8</p>
-      <p>A staged rollout on Google Play sends a new version to part of your users, say 20%, and widens it once nothing breaks. We let an agent run releases through the Publisher API, and on October 11, 2026 a command meant to ship SugarSpeller 1.6.029 to 20% committed it to everyone, because of one argument-count check in its script. Thirty-five seconds later, a request to set it back came back HTTP 403. Below: the terminal output from that day, why Play refused, the promotion script we use now, and one check that is still missing from it.</p>
+      <p>A staged rollout on Google Play sends a new version to part of your users, say 20%, and widens it once nothing breaks. We let an agent run releases through the Publisher API, and on October 11, 2026 a command meant to ship SugarSpeller 1.6.029 to 20% committed it to everyone, because of one argument-count check in its script. Thirty-five seconds later, a request to set it back came back HTTP 403.</p>
     </section>
     <section aria-labelledby="off-by-one">
       <h2 id="off-by-one">The command got 0.2 and sent completed</h2>
@@ -5035,7 +5035,7 @@ HTTP 403 {
     "status": "PERMISSION_DENIED"
   }
 }</code></pre>
-      <p>The edits.tracks reference defines <code>completed</code> as a release that "will have no further changes" and is served to all users. <code>userFraction</code> can only be set when the status is <code>inProgress</code> or <code>halted</code>, and must sit between 0 and 1. Nothing in the docs describes putting a fraction back on a release that has already gone to everyone, and we found no paragraph explaining this particular 403 message.</p>
+      <p>The edits.tracks reference defines <code>completed</code> as a release that "will have no further changes" and is served to all users. <code>userFraction</code> can only be set when the status is <code>inProgress</code> or <code>halted</code>, and must sit between 0 and 1. We found no paragraph explaining this particular 403 message. The documented way to pull back a release that has gone to everyone is to <a href="https://sugarmount21.com/en/ax/play-staged-rollout-completed/#halt">halt it first</a>.</p>
     </section>
     <section aria-labelledby="ai-wrong">
       <h2 id="ai-wrong">The agent printed completed and committed anyway</h2>
@@ -5043,7 +5043,7 @@ HTTP 403 {
       <p>Afterwards the agent tried to fix the check with sed, and Claude Code's automatic permission check blocked the edit. The agent told the operator it would stop using that script and wrote the incident into the release record at 15:52.</p>
       <p>That record says a hotfix was the only way to stop the rollout. The docs describe one more route. Per the "Halt a completed rollout" section of Google's APKs and Tracks guide, a completed release can be set to <code>halted</code> if the track already has an earlier published completed release; new users and existing users who update then get that earlier release. The completed release before 1.6.029 was vc94. We never tried this, so we do not know whether Play would have accepted it. What we did instead was add +1 day and +3 day stability rows to the monitoring doc. The late check on October 15 found no regression signal, though Play's crash numbers were out of reach because the reporting API lacked permissions.</p>
     </section>
-    <aside class="ax-cta ax-cta--inline"><p>Running into the same problem? Email us what you are seeing and we will reply. <a href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20A%2020%25%20staged%20rollout%20went%20out%20at%20100%25%3A%20a%20completed%20release%20in%20the%20Play%20Publisher%20API%20cannot%20go%20back%20to%20staged">Email us</a></p></aside>
+    <aside class="ax-cta ax-cta--inline"><p>Running into the same problem? Email us what you are seeing and we will reply. <a href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20A%2020%25%20staged%20rollout%20went%20out%20at%20100%25%3A%20Play%20refused%20a%20direct%20switch%20from%20completed%20back%20to%2020%25">Email us</a></p></aside>
     <section aria-labelledby="internal-first">
       <h2 id="internal-first">Internal track first, then promote the same build</h2>
       <p>One rule was already two days old when this happened. On October 9, 1.6.026 went straight to 100% of production through the Publisher API, and the operator asked that next time the build go to internal testing first and be promoted from there. A sideloaded APK cannot show the Play path end to end: Play signing, billing, Play's automatic protection. The bundle is uploaded once, and production gets the same versionCode in a new edit.</p>
@@ -5062,8 +5062,8 @@ HTTP 403 {
       <p>The 20% day for 1.6.030 did not collect enough real users to compare anything. Most of the 1.6.030 users in GA4 were Play pre-launch report test devices and our own development phones. So the 100% call rested on zero crashes and a diff showing no ad code had changed.</p>
     </section>
     <section aria-labelledby="guard">
-      <h2 id="guard">The promotion script now never reads the fraction by position</h2>
-      <p>From 1.6.031 on, each version folder has its own <code>release_production.py</code>, and promotion goes through it. Trimmed to the core:</p>
+      <h2 id="guard">The 1.6.031 script never reads the fraction by position</h2>
+      <p>1.6.031 was promoted with a <code>release_production.py</code> kept in its version folder. Trimmed to the core:</p>
       <pre><code>commit = '--commit' in sys.argv          # dry run unless given
 fraction = float(sys.argv[sys.argv.index('--fraction') + 1]) if '--fraction' in sys.argv else 0.2
 edit = call('POST', f'{API}/edits', {})['id']
@@ -5096,26 +5096,66 @@ finally:
       <p>The PUT body has the same shape as the request that got the 403 on October 11: new release inProgress, previous release completed. For 1.6.031 the new release had not been served to anyone yet, and this request passed validate and commit.</p>
     </section>
     <section aria-labelledby="prevention">
-      <h2 id="prevention">The rule now, and a check not yet in code</h2>
-      <p>If you give an agent permission to ship to production, do not let it use a script that takes the rollout fraction as a positional argument. Code that defaults to completed when the fraction is missing turns one slip into a full release. The rule now: uploads go to the internal testing track only, the operator installs from Play and checks, and then the same build is promoted. Promotion runs as a dry run first, sits at 20% of production for a day, and only then goes to 100%.</p>
-      <p>One line is still missing from the code. The project notes say to confirm, before commit, that the PUT response shows status inProgress and the right userFraction. The current script builds the PUT body itself and never reads the response. The next version of the script gets this check:</p>
+      <h2 id="prevention">The promotion rule, and a check before commit</h2>
+      <p>If you give an agent permission to ship to production, do not let it use a script that takes the rollout fraction as a positional argument. Code that defaults to completed when the fraction is missing turns one slip into a full release. The rule we set in October: uploads go to the internal testing track only, the operator installs from Play and checks, and then the same build is promoted. Promotion runs as a dry run first.</p>
+      <p>One check is missing from that script. The project notes say to confirm, before commit, that the PUT response shows status inProgress and the right userFraction. The script builds the PUT body itself and never reads the response. This is the check it needs:</p>
       <pre><code>tr = call('PUT', f'{API}/edits/{edit}/tracks/production', body)
 mine = [r for r in tr['releases'] if r.get('versionCodes') == [NEW]]
 if len(mine) != 1 or mine[0]['status'] != 'inProgress' or mine[0].get('userFraction') != fraction:
     sys.exit(f'PUT response does not match: {mine}')   # stop before commit</code></pre>
-      <p>We will also write down the halt procedure from the docs at the next staged release, and check then whether a stray completed could send new installs back to the previous version without waiting for a hotfix build. Our release checks, in order, are in <a href="https://sugarmount21.com/en/ax/release-gate/">What to check before shipping an AI-built Android app</a>, and the app itself is on the <a href="https://sugarmount21.com/en/apps/sugarspeller/">SugarSpeller</a> page.</p>
+      <p>Our release checks, in order, are in <a href="https://sugarmount21.com/en/ax/release-gate/">What to check before shipping an AI-built Android app</a>, and the app itself is on the <a href="https://sugarmount21.com/en/apps/sugarspeller/">SugarSpeller</a> page.</p>
     </section>
-    <aside class="ax-cta" aria-labelledby="ax-cta-h"><p class="ax-cta-title" id="ax-cta-h">Questions, consulting or collaboration</p><p>Email us with a question about this note, consulting on app development or on adopting AI agents such as Claude Code, or a collaboration idea.</p><p><a class="button" href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20A%2020%25%20staged%20rollout%20went%20out%20at%20100%25%3A%20a%20completed%20release%20in%20the%20Play%20Publisher%20API%20cannot%20go%20back%20to%20staged">Email us</a> <span class="muted">sugarmount21@gmail.com</span> · <a href="https://sugarmount21.com/en/ax/rss.xml">Subscribe via RSS</a></p></aside>
+    <section aria-labelledby="update-1219">
+      <h2 id="update-1219">Added Dec 19: the 20% command still ignores the PUT response</h2>
+      <p>SugarSpeller had five more staged releases between November 1 and December 11. Since 1.6.033, a shared rollout tool opens the 20% stage with its <code>start</code> command instead of a script per version. The fraction is a constant 0.2 in the code, so a dropped argument can no longer turn into 100% the way it did in October.</p>
+      <p>From 1.6.034, the script that uploads a draft to production stops unless the PUT response says draft. The <code>start</code> command, which is what actually opens the 20%, does not read the response. On December 19 we ran it against a fake server that answered <code>completed</code> on purpose. The tool committed anyway and wrote <code>inProgress</code> in its release ledger. We have no record of the real Play API returning a state we did not ask for. Our records do show the track being read back after a release, but by then the commit is done. <code>start</code> needs the check shown above.</p>
+    </section>
+    <section aria-labelledby="small-sample">
+      <h2 id="small-sample">Five rollouts, zero crashes, 12 to 41 users counted</h2>
+      <p>A rule now decides when to go to 100%. It halts when the new version has three or more crashes and ANRs and their rate is over 1.5 times the previous version's. Otherwise it promotes at 50 installs or on day three, whichever comes first. We fed it the users GA4 had seen, which was under 50 all five times, so every release went up on day three.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">Version</th><th scope="col">20% → 100%</th><th scope="col">Users fed to the rule</th><th scope="col">Crashes + ANRs</th><th scope="col">Crash-rate bound (95%)</th></tr></thead>
+          <tbody>
+            <tr><td>1.6.033</td><td>Nov 1 → Nov 3</td><td>35</td><td>0</td><td>8.2%</td></tr>
+            <tr><td>1.6.034</td><td>Nov 8 → Nov 10</td><td>19</td><td>0</td><td>14.6%</td></tr>
+            <tr><td>1.6.035</td><td>Nov 26 → Nov 28</td><td>41</td><td>0</td><td>7.0%</td></tr>
+            <tr><td>1.6.036</td><td>Nov 29 → Dec 1</td><td>12 (new installs only)</td><td>0</td><td>22.1%</td></tr>
+            <tr><td>1.6.037</td><td>Dec 9 → Dec 11</td><td>28</td><td>0</td><td>10.1%</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>The last column is the highest share of users who could be crashing while you still see none, at 95% confidence: 1 - 0.05^(1/users). Zero crashes among 28 users does not rule out a build that crashes for one user in ten. The bound moves a lot with what you count. For 1.6.036 we fed the rule new installs only, while active users stood at 58 (bound 5.0%). For 1.6.034 GA4 showed 19 users, and Play showed 260 installs the same day. Feeding the rule a different count from one version to the next is a flaw in our own records.</p>
+      <p>If a build crashes for 5% of users, the chance of seeing three or more crashes among 28 users is 16%, and you would need 85 users to reach 80% (assuming one crash per affected user). If your app has a few hundred daily users, do not treat 20% with zero crashes as proof that a build is safe. The stage filters out common crashes and leaves time to stop when something shows up.</p>
+    </section>
+    <section aria-labelledby="halt">
+      <h2 id="halt">To pull back a completed release, halt it first</h2>
+      <p>The request Play refused in October went from completed directly to inProgress 0.2. The documented order is different: commit the release as <code>halted</code> first, then set it to <code>inProgress</code> or <code>completed</code> when you want it served again. Play Console Help says you can resume a halted release "to any percentage of users".</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">Current state</th><th scope="col">What to do</th><th scope="col">What installs and updates get</th></tr></thead>
+          <tbody>
+            <tr><td>inProgress at 20%</td><td>set status to <code>halted</code></td><td>the previous completed version</td></tr>
+            <tr><td>completed, with an earlier completed release</td><td>set status to <code>halted</code></td><td>the previous completed version</td></tr>
+            <tr><td>completed, first release on the track</td><td>cannot be halted; ship a fixed build</td><td>the current version</td></tr>
+            <tr><td>halted, cause understood</td><td><code>inProgress</code> with a fraction, or <code>completed</code></td><td>the halted version, for that fraction</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>There are exceptions. You cannot halt if the release that would take over has a policy problem, and internal testing tracks are excluded. If you put a new <code>inProgress</code> release on top of a halted completed one, the halted one can only resume at 100%. Anyone who already installed the halted version keeps it, so those users still need a fixed build.</p>
+      <p>We have not sent a real halt yet. Our tool's <code>halt</code> accepts only an <code>inProgress</code> release and exits with an error on a completed one. If October happened again, we would have to use Manage rollout on the track page in Play Console, or send the API request separately.</p>
+    </section>
+    <aside class="ax-cta" aria-labelledby="ax-cta-h"><p class="ax-cta-title" id="ax-cta-h">Questions, consulting or collaboration</p><p>Email us with a question about this note, consulting on app development or on adopting AI agents such as Claude Code, or a collaboration idea.</p><p><a class="button" href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20A%2020%25%20staged%20rollout%20went%20out%20at%20100%25%3A%20Play%20refused%20a%20direct%20switch%20from%20completed%20back%20to%2020%25">Email us</a> <span class="muted">sugarmount21@gmail.com</span> · <a href="https://sugarmount21.com/en/ax/rss.xml">Subscribe via RSS</a></p></aside>
     <nav class="box ax-series-box" aria-label="Series contents"><p><strong><a href="https://sugarmount21.com/en/ax/series/sugarspeller-maintenance/">Reworking a long-running spelling app: all 8 parts</a></strong></p><ol><li value="5"><a href="https://sugarmount21.com/en/ax/splash-listener-onstop/">A splash that never moved on: addOnCompleteListener(this) and onStop</a></li><li value="7"><a href="https://sugarmount21.com/en/ax/greeting-card-removal/">10,001 lines of greeting cards: built with an AI agent, removed with one</a></li></ol></nav>
     <section aria-labelledby="faq">
       <h2 id="faq">FAQ</h2>
       <div class="faq">
-        <details><summary>Can a completed Play release be turned back into a staged rollout?</summary><div><p>We could not do it. The PUT that set the completed vc97 to inProgress 0.2 was refused with 403 PERMISSION_DENIED. The documented option left is to halt the completed release when the track has an earlier completed release, which we did not try, so we do not know if it works.</p></div></details>
+        <details><summary>Can a completed Play release be turned back into a staged rollout?</summary><div><p>Not directly, in our case. The PUT from completed to inProgress 0.2 was refused with 403 PERMISSION_DENIED. Google documents a two-step order: set the release to halted, then resume it as inProgress. It needs an earlier completed release on the track. We have not tried that order ourselves.</p></div></details>
         <details><summary>How do you set userFraction in the Publisher API?</summary><div><p>In edits.tracks, give the release status inProgress and a userFraction between 0 and 1 (0.2 for 20%), then commit the edit. userFraction can only be set while the status is inProgress or halted. Put the previous completed release in the same releases array so the remaining users keep getting it.</p></div></details>
-        <details><summary>How do you take a staged rollout to 100%?</summary><div><p>In a new edit, change the same release's status to completed and commit. SugarSpeller does this after one day at 20% of production with zero crashes and zero failed checks: October 18 for 1.6.030 and October 19 for 1.6.031.</p></div></details>
+        <details><summary>How do you take a staged rollout to 100%?</summary><div><p>In a new edit, change the same release's status to completed and commit. SugarSpeller did this after one day at 20% for its two October versions, and on day three for the five versions since November.</p></div></details>
       </div>
     </section>
-    <p class="note">Sources: the app's release records for 1.6.029 to 1.6.031, the command output from that day's release session, and the Google Play Developer API docs (edits.tracks updated 2026-09-28, APKs and Tracks updated 2025-12-18). Rechecked on October 21, 2026.</p>
+    <p class="note">Sources: the app's release records for 1.6.029 to 1.6.037 and its daily rollout decisions, the command output from the October 11 release session, the shared rollout tool's code, the Google Play Developer API docs (edits.tracks updated 2026-11-26, APKs and Tracks updated 2025-12-18), and the Play Console Help page "Halting a fully rolled-out release". Rechecked on December 19, 2026.</p>
     <p class="muted">This note is written from values SugarMount measured itself; an AI coding agent was used to draft it.</p>
     <section aria-labelledby="ax-related-heading">
       <h2 id="ax-related-heading">More AX notes</h2>
