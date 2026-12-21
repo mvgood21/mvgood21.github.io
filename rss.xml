@@ -6,7 +6,105 @@
   <description>한 가지 일을 간단하게 하는 Android 앱을 만듭니다. 사진 용량 줄이기부터 한글 문서 보기, 한글 맞춤법, 퍼즐 게임까지 앱마다 하는 일은 하나입니다.</description>
   <language>ko</language>
   <atom:link href="https://sugarmount21.com/rss.xml" rel="self" type="application/rss+xml"/>
-  <lastBuildDate>Sun, 20 Dec 2026 09:00:00 +0900</lastBuildDate>
+  <lastBuildDate>Tue, 22 Dec 2026 09:00:00 +0900</lastBuildDate>
+  <item>
+    <title>Flutter Impeller 끊김과 꺼진 래스터 캐시 – SugarMount</title>
+    <link>https://sugarmount21.com/ax/flutter-impeller-raster-cache-jank/</link>
+    <guid isPermaLink="true">https://sugarmount21.com/ax/flutter-impeller-raster-cache-jank/</guid>
+    <description><![CDATA[<section class="hero">
+    <figure class="ax-cover-art"><img src="https://sugarmount21.com/assets/ax/cover/flutter-impeller-raster-cache-jank-ko.webp" width="1200" height="900" alt="" fetchpriority="high" decoding="async"></figure>
+      <span class="eyebrow">AX 노트 · 측정</span>
+      <h1>Flutter Impeller 끊김과 꺼진 래스터 캐시</h1>
+      <p class="lead">클로드 코드가 넣은 RepaintBoundary는 효과가 없었고, 페이드를 빼고 차 그림을 이미지로 보관하자 느린 프레임이 57%에서 5~8%로 줄었습니다.</p>
+      <p>트렁크 적재 앱 <a href="https://sugarmount21.com/apps/trimbox/">트림박스</a>의 차종 선택 시트는 브랜드를 누르면 그 브랜드의 차 목록으로 넘어갑니다. 12월 13일 갤럭시 S20에서 이 전환을 측정하니 화면에 나온 프레임의 절반 이상이 느렸습니다. 시트를 열고 닫거나 목록을 스크롤할 때는 느린 프레임이 4~6%였습니다.</p>
+      <p>클로드 코드(Claude Code) 에이전트는 먼저 위젯이 다시 그려지는 범위를 나누는 <code>RepaintBoundary</code>를 넣었지만 측정값은 그대로였습니다. 나중에 세어 보니 차 그림은 전환 중에 다시 그려지지 않고 있어서 그 위젯으로 줄일 일이 없었습니다. 남은 비용은 그림을 픽셀로 만드는 쪽에 있었던 것으로 보입니다. Flutter의 새 렌더러 Impeller는 그 픽셀을 보관해 주지 않습니다.</p>
+    </section>
+    <section aria-labelledby="result">
+      <h2 id="result">네 빌드를 같은 동작으로 측정한 결과</h2>
+      <p>전환은 220 ms짜리이고, 브랜드를 눌러 들어갔다가 뒤로 나오기를 세 번 했습니다. 60 Hz 화면은 약 16.7 ms마다 한 장을 보여 주므로 전환 여섯 번이면 약 79장이 나와야 합니다. 측정 도구는 앞 프레임과의 간격을 16, 33, 50 ms 같은 구간으로 나눠 세는데, 33 ms 이상 구간에 든 것을 느린 프레임으로 분류했습니다. 33 ms면 화면 갱신을 한 번 놓친 것입니다.</p>
+      <figure><img src="https://sugarmount21.com/assets/ax/flutter-impeller-raster-cache-jank-shot1-ko.webp" width="1200" height="630" alt="막대 그래프. 브랜드 목록을 세 번 여닫는 동안 처음에는 49장 중 28장(57%)이 느렸고, RepaintBoundary를 넣어도 49장 중 29장(59%), 불투명 밀어 넣기는 41~42%, 차 그림을 이미지로 보관한 뒤는 8%와 5%" loading="lazy"><figcaption>작업 기록에 남은 S20 프레임 간격 히스토그램에서 16·33·50·66 ms 칸을 그렸습니다(2026-12-13, 릴리스 빌드). 앞의 두 빌드는 한 번, 뒤의 두 빌드는 두 번 측정했습니다.</figcaption></figure>
+      <p>처음에는 49장만 나왔습니다. 마지막 빌드는 두 번 측정해 79장과 82장이 나왔습니다. 커밋 메시지에는 그중 좋은 쪽(82장 중 4장)만 적혀 있습니다.</p>
+    </section>
+    <section aria-labelledby="screen">
+      <h2 id="screen">전환 중에 움직이던 차 그림</h2>
+      <figure><img src="https://sugarmount21.com/assets/ax/flutter-impeller-raster-cache-jank-shot2-ko.webp" width="984" height="693" alt="트림박스 차종 시트 두 화면. 왼쪽은 내 차 카드와 브랜드 칸이 있는 첫 화면, 오른쪽은 현대를 눌렀을 때의 차 목록. 카드마다 남색 바탕에 트렁크를 연 차 뒷모습 그림이 있다" loading="lazy"><figcaption>왼쪽에서 오른쪽으로 넘어가는 전환을 측정했습니다. 수정 뒤 갤럭시 S21에서 찍은 화면이고, 아래쪽을 잘라 차 그림 8장 중 7장만 보입니다(2026-12-13).</figcaption></figure>
+      <p>카드의 차 그림은 <code>CustomPainter</code>가 코드로 그립니다. 남색 바탕의 그라데이션, 차 밑 그림자의 흐림, 테일램프 빛의 흐림이 들어 있습니다. S21 캡처에서 세면 두 화면에 이런 그림이 8장 보입니다.</p>
+      <p>처음 전환은 두 화면을 겹쳐 놓고 <code>FadeTransition</code>으로 섞으면서 12%만큼 옆으로 미는 방식이었습니다.</p>
+    </section>
+    <section aria-labelledby="first-guess">
+      <h2 id="first-guess">RepaintBoundary로 줄일 일이 없었다</h2>
+      <p>에이전트는 전환 코드를 보고, <code>SlideTransition</code>에는 따로 떼어 다시 쓸 수 있는 그리기 단위(레이어)가 없어서 차 그림을 매 프레임 다시 그린다고 판단했습니다. 그래서 두 화면과 차 그림마다 <code>RepaintBoundary</code>를 넣었습니다. 다시 측정한 느린 프레임은 49장 중 29장으로, 처음보다 한 장 많았습니다.</p>
+      <p>이 판단이 맞는지는 12월 15일에 이 글을 쓰면서 확인했습니다. 수정 직전 코드의 사본에서 차 그림의 <code>paint()</code>에 카운터를 넣고, 위젯 테스트로 전환을 16 ms씩 넘기며 호출 횟수를 기록했습니다.</p>
+      <pre><code>PAINTS in1  perFrame=[0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+PAINTS out1 perFrame=[0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]</code></pre>
+      <p><code>in1</code>은 브랜드로 들어갈 때, <code>out1</code>은 뒤로 나올 때이고, 숫자는 프레임마다 <code>paint()</code>가 불린 횟수입니다. 새 화면이 나타날 때 그림마다 한 번씩만 불렸고, 움직이는 동안에는 한 번도 불리지 않았습니다. <code>RepaintBoundary</code>를 넣은 코드로 바꿔도 숫자가 똑같았습니다. 두 화면은 스크롤 뷰였고, Flutter의 스크롤 뷰와 <code>SliverList.builder</code>는 이런 경계를 기본으로 갖고 있습니다.</p>
+      <p><code>paint()</code>가 남기는 것은 그리기 명령의 기록이고, 그 기록을 픽셀로 만드는 일은 엔진이 따로 합니다. <a href="https://api.flutter.dev/flutter/widgets/RepaintBoundary-class.html">RepaintBoundary 문서</a>에는 엔진이 그 부분을 한 번 픽셀로 만들어 두고 다시 쓸 수도 있다고 적혀 있습니다. 이렇게 픽셀을 보관하는 기능이 래스터 캐시입니다.</p>
+      <p>Impeller에서는 이 캐시가 꺼져 있습니다. 앱이 쓴 Flutter 3.35.1의 엔진 소스를 보면, 화면 출력을 맡는 <code>Surface</code> 클래스의 기본값은 켜짐이지만 Impeller의 <a href="https://github.com/flutter/flutter/blob/1e9a811bf8e70466596bcf0ea3a8b5adb5f17f7f/engine/src/flutter/shell/gpu/gpu_surface_vulkan_impeller.cc">Vulkan 클래스</a>와 OpenGL 클래스가 둘 다 이 값을 꺼짐으로 정해 놓았습니다.</p>
+      <pre><code>bool GPUSurfaceVulkanImpeller::EnableRasterCache() const {
+  return false;
+}</code></pre>
+      <p>Flutter 엔진 개발자도 2024년 8월 <a href="https://github.com/flutter/flutter/issues/23535#issuecomment-2285259996">이슈 23535</a>를 닫으며 Impeller는 화면 전체나 레이어 단위 캐시에서 멀어지고 있다고 썼습니다. Impeller는 Android 10부터 기본이고, Android 9 이하에서는 같은 Flutter가 예전 렌더러인 Skia로 돌아갑니다.</p>
+      <figure class="ax-fig"><img src="https://sugarmount21.com/assets/ax/flutter-impeller-raster-cache-jank-1-ko.webp" width="1200" height="503" alt="비교 그림: 전환 중 차 그림에 드는 일. paint() 호출은 이미 그림마다 한 번이라 RepaintBoundary를 넣어도 한 번이다. 픽셀로 만드는 일은 매 프레임 남고, Skia는 엔진이 캐시할 수 있지만 Impeller는 래스터 캐시가 꺼져 있다" loading="lazy"><figcaption>RepaintBoundary는 왼쪽 일만 줄이는데, 그 일은 이미 한 번뿐이었습니다.</figcaption></figure>
+    </section>
+    <section aria-labelledby="fix">
+      <h2 id="fix">페이드를 빼고, 차 그림을 이미지로 보관했다</h2>
+      <p>두 번째로 의심한 것은 페이드입니다. 반투명하게 섞으려면 엔진이 화면 밖 버퍼에 레이어를 따로 그린 다음 합쳐야 할 때가 있습니다. 에이전트는 겹친 두 화면이 여기에 해당한다고 보고 투명도를 제거했습니다. 이제는 시트와 같은 색을 칠한 차 목록이 오른쪽에서 첫 화면 위로 밀려 들어옵니다. 50 ms 이상 걸린 프레임은 거의 사라졌지만 41~42%는 여전히 느렸습니다.</p>
+      <p>다음으로 의심한 것이 차 그림의 흐림입니다. 빈 트렁크 그림은 전환 내내 똑같아서, 처음 한 번만 폰 해상도로 그려 이미지로 두고 다음부터는 그 이미지를 그립니다. 앱 코드에서 핵심만 옮기면 이렇습니다.</p>
+      <pre><code>var img = _cache.remove(key);            // 다시 넣어 가장 최근 것으로
+if (img == null) {
+  final rec = ui.PictureRecorder();
+  _paintPortrait(Canvas(rec)..scale(scale), size);
+  final pic = rec.endRecording();
+  img = pic.toImageSync((size.width * scale).ceil(), (size.height * scale).ceil());
+  pic.dispose();
+  if (_cache.length &gt;= 48) _cache.remove(_cache.keys.first)?.dispose();
+}
+_cache[key] = img;
+canvas.drawImageRect(img, srcRect, dstRect, Paint()..filterQuality = FilterQuality.medium);</code></pre>
+      <p><code>scale</code>은 기기 픽셀 배율입니다. 빼먹으면 그림이 흐려집니다. <code>key</code>에는 차종, 차 정의의 개정 번호, 실내등 켜짐, 크기, 배율처럼 그림을 바꾸는 값을 모두 넣었습니다. 짐이 실린 차 그림은 보관하지 않습니다. 바로 그린 쏘렌토 그림과 보관한 그림의 색 차이가 255단계 중 2 이하인지는 테스트로 확인합니다.</p>
+      <p>72x50 크기 그림을 3배로 그리면 한 장에 약 130 KB이고, 48장이 모두 이 크기라면 메모리는 약 6 MB입니다(계산값).</p>
+    </section>
+    <aside class="ax-cta ax-cta--inline"><p>이 글과 비슷한 문제를 겪고 있다면 메일로 상황을 알려 주세요. 읽고 답하겠습니다. <a href="mailto:sugarmount21@gmail.com?subject=%5BAX%20%EB%85%B8%ED%8A%B8%5D%20Flutter%20Impeller%20%EB%81%8A%EA%B9%80%EA%B3%BC%20%EA%BA%BC%EC%A7%84%20%EB%9E%98%EC%8A%A4%ED%84%B0%20%EC%BA%90%EC%8B%9C">메일로 문의하기</a></p></aside>
+    <section aria-labelledby="side-effects">
+      <h2 id="side-effects">새 전환이 만든 결함 두 개</h2>
+      <p>커밋 뒤 최종 리뷰에서 이 수정이 만든 문제가 나와 18분 뒤 고친 커밋을 올렸습니다. 첫 브랜드를 누르는 순간 첫 화면이 처음부터 다시 만들어져, 내려 둔 스크롤이 맨 위로 튀었습니다. 그때 첫 화면을 감싸는 위젯의 종류가 달라졌기 때문입니다. 또 뒤로가기 직후에 화면을 누르면, 밀려 나가는 중인 차 목록이 그 터치를 받아 고르려던 것이 아닌 차가 선택됐습니다.</p>
+      <p>감싸는 위젯의 종류와 순서를 늘 같게 하고, 전환하는 동안에는 두 화면 모두 터치를 받지 않게 고쳤습니다. 둘 다 프레임 수에는 나타나지 않아 위젯 테스트를 따로 붙였습니다.</p>
+    </section>
+    <section aria-labelledby="which">
+      <h2 id="which">무엇을 쓰면 무엇이 줄어드나</h2>
+      <div class="table-wrap"><table><thead><tr><th>방법</th><th>줄어드는 일</th><th>Impeller에서 남는 일</th><th>맞는 경우</th></tr></thead><tbody><tr><td><code>RepaintBoundary</code></td><td><code>paint()</code> 다시 부르기</td><td>픽셀 다시 만들기</td><td>전환 중 <code>paint()</code>가 매 프레임 불릴 때</td></tr><tr><td>페이드 대신 불투명 밀어 넣기</td><td>화면 밖 버퍼에 그리고 섞기</td><td>레이어 안 그림을 그리는 비용</td><td>화면 크기 레이어 두 장이 겹칠 때</td></tr><tr><td><code>toImageSync</code>로 그림마다 보관</td><td>흐림·그라데이션 다시 그리기</td><td>이미지 메모리, 캐시 <code>key</code> 관리</td><td>작고 안 변하는 그림이 여러 장 움직일 때</td></tr><tr><td><code>SnapshotWidget</code></td><td>감싼 화면 전체를 다시 그리기</td><td>움직이는 동안 내용이 멈춤</td><td>짧은 전환에서 화면이 통째로 움직일 때</td></tr></tbody></table></div>
+      <p><code>SnapshotWidget</code>은 Flutter에 들어 있는 위젯이고, <a href="https://api.flutter.dev/flutter/widgets/SnapshotWidget-class.html">문서</a>가 래스터 캐시를 믿을 수 없는 짧은 애니메이션을 용도로 듭니다. 트림박스에서는 검토한 기록이 없고 측정하지도 않았습니다. 같은 문제를 처음 고친다면 코드가 적은 이쪽부터 시험하십시오. 안에 지도나 광고 같은 플랫폼 뷰가 있으면 기본 설정에서는 예외가 납니다.</p>
+      <p><a href="https://api.flutter.dev/flutter/widgets/Opacity-class.html">Opacity 문서</a>는 애니메이션에 <code>Opacity</code> 대신 <code>FadeTransition</code>을 권합니다. 그러면 위젯을 다시 만드는 비용은 줄지만, 안쪽 그림을 화면 밖 버퍼에 그리는 비용은 남을 수 있습니다. 내용이 매 프레임 바뀌는 그림은 이미지로 보관하지 마십시오. <code>toImageSync</code>가 부를 때마다 GPU 텍스처를 새로 만든다고 iPhone에서 측정한 <a href="https://github.com/flutter/flutter/issues/193941">이슈</a>가 10월에 올라왔고 아직 열려 있습니다.</p>
+    </section>
+    <section aria-labelledby="measure">
+      <h2 id="measure">느린 프레임이 UI 쪽인지 래스터 쪽인지 가르기</h2>
+      <ol class="steps"><li><p>렌더러를 확인합니다. 앱을 실행한 직후 <code>adb logcat -d | grep "Impeller rendering backend"</code>에 줄이 나오면 Impeller이고, 괄호 안이 Vulkan 또는 OpenGLES입니다. 줄이 없으면 앱을 완전히 종료하고 다시 실행해 한 번 더 확인하십시오. 이 글의 명령은 Windows라면 Git Bash에서 실행합니다.</p></li><li><p>폰 화면을 60 Hz로 맞추고 릴리스 빌드를 설치합니다. 120 Hz에서는 정상 간격이 약 8 ms라 아래 기준이 달라집니다.</p></li><li><p>측정할 동작 바로 앞에서 기록을 켜고 비운 다음, 그 동작 하나만 세 번 되풀이합니다. 저희가 여러 동작을 섞어 측정한 첫 기록으로는 어느 동작이 느린지 알 수 없었습니다.</p><pre><code>   adb shell dumpsys SurfaceFlinger --timestats -enable -clear</code></pre></li><li><p>앱이 그리는 SurfaceView 레이어에서 프레임 간격(present2present) 히스토그램을 꺼냅니다. <code>com.example</code>은 자기 패키지 이름으로 바꾸십시오. 102 ms 칸을 넘는 값은 동작 사이의 대기 시간으로 보고 제외합니다. 16·17 ms 칸은 정상이고 33 ms부터가 놓친 프레임입니다. 마지막 줄은 기록을 끄는 명령입니다.</p><pre><code>   adb shell dumpsys SurfaceFlinger --timestats -dump |
+     awk '/layerName = SurfaceView\[com.example/{f=1} f &amp;&amp; /present2present histogram/{getline; print; exit}' |
+     tr ' ' '\n' | awk -F'ms=' '$1 &lt;= 102 &amp;&amp; $2 &gt; 0'
+   adb shell dumpsys SurfaceFlinger --timestats -disable</code></pre></li><li><p>느린 동작을 찾았으면 프로파일 빌드에서 <a href="https://docs.flutter.dev/perf/ui-performance">성능 오버레이</a>를 켜고 같은 동작을 합니다. 위쪽 래스터 스레드 막대가 길면 픽셀을 만드는 비용이고, 아래쪽 UI 스레드 막대가 길면 위젯을 만들고 <code>paint()</code>를 부르는 비용입니다.</p></li><li><p>래스터 쪽이면 페이드만 끄고 다시 측정하고, 페이드를 되돌린 뒤 흐림(<code>MaskFilter.blur</code>)만 끄고 또 측정합니다. 페이드를 끈 뒤 크게 줄면 표의 둘째 줄, 흐림을 끈 뒤 크게 줄면 셋째 줄이 맞습니다. 저희는 이렇게 나눠 측정하지 않아서 두 비용의 비율을 모릅니다.</p></li><li><p>UI 쪽이면 <code>RepaintBoundary</code>를 넣기 전에 <code>paint()</code>에 카운터를 넣어 전환 중 호출 횟수를 셉니다. 이미 한 번이면 Impeller에서는 그 그림에 넣어도 줄어들 일이 없습니다.</p></li><li><p>수정은 하나씩 넣고, 그때마다 3번과 4번 단계를 다시 합니다.</p></li></ol>
+      <p>흔히 쓰는 <code>dumpsys gfxinfo</code>는 여기서 도움이 되지 않았습니다. S20에서는 프레임 2개, S21에서는 0개만 잡혔습니다. Flutter가 별도의 SurfaceView에 그리기 때문입니다. <a href="https://sugarmount21.com/ax/pdf-scroll-stutter-measure/">PDF 스크롤 끊김</a>을 측정한 네이티브 앱에서는 이 명령이 프레임을 세기는 했습니다.</p>
+    </section>
+    <section aria-labelledby="unknown">
+      <h2 id="unknown">측정하지 않은 것</h2>
+      <ul><li>위 순서 5번의 성능 오버레이는 저희가 이 수정 때 거치지 않은 단계입니다. 래스터 스레드가 느렸다는 판단은 <code>paint()</code> 횟수와 엔진 소스, 수정할 때마다 달라진 측정값을 보고 한 추정입니다.</li><li>측정한 네 빌드에서는 위 순서 1번의 렌더러 로그를 따로 남기지 않았습니다. 같은 날 같은 S20에서 남긴 트림박스 로그 15개는 모두 Impeller(Vulkan)였습니다. Impeller를 끈 빌드와 비교하지는 않았습니다.</li><li>페이드를 남긴 채 차 그림만 이미지로 바꾼 빌드, 마지막 빌드에서 <code>RepaintBoundary</code>를 제거한 빌드는 없습니다. 그래서 페이드와 차 그림이 각각 얼마를 차지했는지 나눌 수 없습니다. 페이드를 없앨 때 미는 거리와 바탕색도 함께 바꿔서, 그 단계의 개선이 모두 투명도 때문이라고 할 수도 없습니다.</li><li>저희가 쓴 필터는 16·33·50·66 ms 칸만 남겼습니다. 다른 칸에 든 프레임이 있었다면 위 숫자에서 빠졌습니다. 4번의 명령은 이 문제를 고친 것입니다. 앞의 두 빌드는 한 번씩만 측정했습니다.</li><li>수정 전후를 모두 측정한 폰은 S20 한 대입니다. S21은 다른 명령(<code>SurfaceFlinger --latency</code>)으로 측정했고, 결함까지 고친 빌드에서 78개 간격 중 2개만 느렸지만 수정 전 값이 없습니다.</li><li><code>paint()</code> 횟수와 색 차이는 PC의 위젯 테스트에서 나온 값입니다.</li></ul>
+    </section>
+    <p class="note">기준일 2026-12-15. 트림박스 저장소 커밋(2026-12-13)과 작업 기록의 프레임 측정값, 수정 직전 코드로 돌린 위젯 테스트(2026-12-15), Flutter 3.35.1 프레임워크·엔진 소스, Flutter 문서, flutter/flutter 이슈 23535·193941.</p>
+    <p class="muted">이 글은 SugarMount가 직접 측정한 값으로 쓰고, 초안 작성에 AI 코딩 에이전트를 썼습니다.</p>
+    <aside class="ax-cta" aria-labelledby="ax-cta-h"><p class="ax-cta-title" id="ax-cta-h">질문, 상담, 협업 문의</p><p>이 글에 대한 질문, 앱 개발이나 Claude Code 같은 AI 에이전트 도입 상담, 협업 제안을 메일로 보내 주세요.</p><p><a class="button" href="mailto:sugarmount21@gmail.com?subject=%5BAX%20%EB%85%B8%ED%8A%B8%5D%20Flutter%20Impeller%20%EB%81%8A%EA%B9%80%EA%B3%BC%20%EA%BA%BC%EC%A7%84%20%EB%9E%98%EC%8A%A4%ED%84%B0%20%EC%BA%90%EC%8B%9C">메일로 문의하기</a> <span class="muted">sugarmount21@gmail.com</span> · <a href="https://sugarmount21.com/ax/rss.xml">RSS 구독</a></p></aside>
+    <section aria-labelledby="ax-related-heading">
+      <h2 id="ax-related-heading">다른 AX 노트</h2>
+      <ul>
+        <li><a href="https://sugarmount21.com/ax/jpeg-target-size-search/">JPEG를 용량 상한에 맞추는 법: 품질 이분 탐색, 긴 변 예측, 마지막에 원본과 비교</a></li>
+        <li><a href="https://sugarmount21.com/ax/android-assets-gz-suffix/">Android assets를 미리 gzip한 실측: APK 이득은 0, .pack.gz는 .pack이 되어 FileNotFoundException</a></li>
+        <li><a href="https://sugarmount21.com/ax/compose-korean-line-break/">Compose 한글 줄바꿈은 음절에서 끊기고, &#x27;R/u/l/e&#x27; 세로 깨짐은 Row 측정 순서 탓이었다</a></li>
+        <li><a href="https://sugarmount21.com/ax/ndk-16kb-page-blue-tint/">Android 16KB 페이지 대응, NDK를 올리기 전에 링커 플래그부터: NDK 27·29의 파란 색조</a></li>
+        <li><a href="https://sugarmount21.com/ax/integration-review-defects/">브랜치마다 AI 리뷰를 통과해도 합친 코드에는 결함이 남습니다: 통합 리뷰가 찾은 12건</a></li>
+        <li><a href="https://sugarmount21.com/ax/build-measures-contrast/">다크 hover 대비가 11앱 중 7앱에서 4.5:1 아래였고, 지금은 빌드가 143쌍을 계산한다</a></li>
+      </ul>
+      <p><a href="https://sugarmount21.com/ax/topic/android/">Android 개발 글 전체 보기</a> · <a href="https://sugarmount21.com/ax/">AX 노트 전체 보기</a></p>
+    </section>]]></description>
+    <pubDate>Tue, 22 Dec 2026 09:00:00 +0900</pubDate>
+  </item>
   <item>
     <title>애드몹 전면광고 클릭률 79%, 두 달 점검 기록 – SugarMount</title>
     <link>https://sugarmount21.com/ax/interstitial-high-ctr-decision/</link>
@@ -1628,8 +1726,8 @@ adb -s emulator-5554 logcat -d -b crash</code></pre>
         <li><a href="https://sugarmount21.com/ax/integration-review-defects/">브랜치마다 AI 리뷰를 통과해도 합친 코드에는 결함이 남습니다: 통합 리뷰가 찾은 12건</a></li>
         <li><a href="https://sugarmount21.com/ax/windows-harness-claude-code-install/">클로드 코드 윈도우 설치: Git부터 첫 실행까지</a></li>
         <li><a href="https://sugarmount21.com/ax/co-authored-by-trailer-audit/">Co-Authored-By 트레일러 없는 커밋, 확인한 29개 중 26개는 에이전트가 만들었다</a></li>
-        <li><a href="https://sugarmount21.com/ax/pdf-scroll-stutter-measure/">안드로이드 PDF 스크롤 끊김, 프레임 통계는 정상</a></li>
         <li><a href="https://sugarmount21.com/ax/hwp-hancom-resave-check/">고친 HWP 7개 한컴 호환성 테스트: 열기 7/7, 다른 이름으로 저장은 로그인 뒤 2/2</a></li>
+        <li><a href="https://sugarmount21.com/ax/android-assets-gz-suffix/">Android assets를 미리 gzip한 실측: APK 이득은 0, .pack.gz는 .pack이 되어 FileNotFoundException</a></li>
       </ul>
       <p><a href="https://sugarmount21.com/ax/topic/workflow/">에이전트와 일하는 법 글 전체 보기</a> · <a href="https://sugarmount21.com/ax/">AX 노트 전체 보기</a></p>
     </section>]]></description>
@@ -2994,6 +3092,12 @@ expect(all.sort()).toEqual(files.sort());</code></pre>
         <li><a href="https://sugarmount21.com/apps/trimbox/trunk-size/">우리 차 트렁크에 캠핑 짐 얼마나 들어갈까?</a></li>
       </ul>
     </section>
+    <section aria-labelledby="ax-app-heading">
+      <h2 id="ax-app-heading">이 앱의 AX 노트</h2>
+      <ul class="related-links">
+        <li><a href="https://sugarmount21.com/ax/flutter-impeller-raster-cache-jank/">Flutter Impeller 끊김과 꺼진 래스터 캐시</a></li>
+      </ul>
+    </section>
     <section aria-labelledby="related-heading">
       <h2 id="related-heading">관련 앱</h2>
       <ul class="related">
@@ -3123,9 +3227,9 @@ assertTrue("$gz", gz.isEmpty())  // JUnit 4</code></pre>
     <section aria-labelledby="ax-related-heading">
       <h2 id="ax-related-heading">다른 AX 노트</h2>
       <ul>
+        <li><a href="https://sugarmount21.com/ax/flutter-impeller-raster-cache-jank/">Flutter Impeller 끊김과 꺼진 래스터 캐시</a></li>
         <li><a href="https://sugarmount21.com/ax/android7-java-time-crash/">Android 7에서만 실행 즉시 꺼지던 크래시: java.time 한 줄과 NewApi 린트 게이트</a></li>
         <li><a href="https://sugarmount21.com/ax/hwpx-octet-stream-intent-filter/">안드로이드에서 HWPX는 octet-stream으로도 온다: 보낸 앱별 인텐트 18행과 intent-filter 설계</a></li>
-        <li><a href="https://sugarmount21.com/ax/pdf-scroll-stutter-measure/">안드로이드 PDF 스크롤 끊김, 프레임 통계는 정상</a></li>
         <li><a href="https://sugarmount21.com/ax/string-version-compare/">&quot;6.7&quot; &lt; &quot;6.11&quot;이 거짓이라 콘텐츠 갱신이 멈췄다: 6.2~6.9 기기만 막힌 Remote Config 버전 비교</a></li>
         <li><a href="https://sugarmount21.com/ax/realism-score-not-3d/">AI 에이전트 완료 보고 검증: 95.2%가 러너에서 안 나온 이유</a></li>
         <li><a href="https://sugarmount21.com/ax/subscription-details-94-percent/">&#x27;한 달째 일시적인 오류&#x27;라는 리뷰: 상품을 기다리지 않던 구독 상세 화면, 16명 중 1명만 결제를 시작했다</a></li>
@@ -3258,7 +3362,7 @@ if (res[0].infoVersion &lt; infoVer || res[0].clipVersion &lt; clipVer) {
       <h2 id="ax-related-heading">다른 AX 노트</h2>
       <ul>
         <li><a href="https://sugarmount21.com/ax/llm-explain-cost-limits/">맞춤법 앱에 처음 LLM을 붙였다: &#x27;왜 틀렸나요?&#x27;의 비용, 모델 평가, 한도 설계</a></li>
-        <li><a href="https://sugarmount21.com/ax/pdf-scroll-stutter-measure/">안드로이드 PDF 스크롤 끊김, 프레임 통계는 정상</a></li>
+        <li><a href="https://sugarmount21.com/ax/wsl-to-windows-claude-code/">클로드 코드 WSL vs 윈도우 네이티브: 옮겨 보고 달라진 것</a></li>
       </ul>
       <p><a href="https://sugarmount21.com/ax/">AX 노트 전체 보기</a></p>
     </section>]]></description>
@@ -3514,7 +3618,7 @@ lifecycleScope.launch {
         <li><a href="https://sugarmount21.com/ax/android7-java-time-crash/">Android 7에서만 실행 즉시 꺼지던 크래시: java.time 한 줄과 NewApi 린트 게이트</a></li>
         <li><a href="https://sugarmount21.com/ax/compose-korean-line-break/">Compose 한글 줄바꿈은 음절에서 끊기고, &#x27;R/u/l/e&#x27; 세로 깨짐은 Row 측정 순서 탓이었다</a></li>
         <li><a href="https://sugarmount21.com/ax/jpeg-target-size-search/">JPEG를 용량 상한에 맞추는 법: 품질 이분 탐색, 긴 변 예측, 마지막에 원본과 비교</a></li>
-        <li><a href="https://sugarmount21.com/ax/pdf-scroll-stutter-measure/">안드로이드 PDF 스크롤 끊김, 프레임 통계는 정상</a></li>
+        <li><a href="https://sugarmount21.com/ax/android-assets-gz-suffix/">Android assets를 미리 gzip한 실측: APK 이득은 0, .pack.gz는 .pack이 되어 FileNotFoundException</a></li>
         <li><a href="https://sugarmount21.com/ax/interstitial-frequency-timeline/">전면 광고 빈도를 기기 타임라인으로 정했다: 안내 퍼즐은 세지 않는다</a></li>
         <li><a href="https://sugarmount21.com/ax/secrets-three-layers/">AI 코딩 에이전트에게서 비밀값 지키기: 채팅, 로그, 토큰 권한에 거는 같은 규칙</a></li>
       </ul>
@@ -3643,8 +3747,8 @@ const gaps = await agent(CTX + CHECKLIST + final + dossier, { schema: CRIT })</c
     <section aria-labelledby="ax-related-heading">
       <h2 id="ax-related-heading">다른 AX 노트</h2>
       <ul>
-        <li><a href="https://sugarmount21.com/ax/pdf-scroll-stutter-measure/">안드로이드 PDF 스크롤 끊김, 프레임 통계는 정상</a></li>
         <li><a href="https://sugarmount21.com/ax/windows-harness-claude-code-install/">클로드 코드 윈도우 설치: Git부터 첫 실행까지</a></li>
+        <li><a href="https://sugarmount21.com/ax/interstitial-frequency-timeline/">전면 광고 빈도를 기기 타임라인으로 정했다: 안내 퍼즐은 세지 않는다</a></li>
       </ul>
       <p><a href="https://sugarmount21.com/ax/">AX 노트 전체 보기</a></p>
     </section>]]></description>
@@ -3774,9 +3878,9 @@ tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(":core
       <h2 id="ax-related-heading">다른 AX 노트</h2>
       <ul>
         <li><a href="https://sugarmount21.com/ax/string-version-compare/">&quot;6.7&quot; &lt; &quot;6.11&quot;이 거짓이라 콘텐츠 갱신이 멈췄다: 6.2~6.9 기기만 막힌 Remote Config 버전 비교</a></li>
+        <li><a href="https://sugarmount21.com/ax/flutter-impeller-raster-cache-jank/">Flutter Impeller 끊김과 꺼진 래스터 캐시</a></li>
         <li><a href="https://sugarmount21.com/ax/jpeg-target-size-search/">JPEG를 용량 상한에 맞추는 법: 품질 이분 탐색, 긴 변 예측, 마지막에 원본과 비교</a></li>
         <li><a href="https://sugarmount21.com/ax/compose-korean-line-break/">Compose 한글 줄바꿈은 음절에서 끊기고, &#x27;R/u/l/e&#x27; 세로 깨짐은 Row 측정 순서 탓이었다</a></li>
-        <li><a href="https://sugarmount21.com/ax/android-assets-gz-suffix/">Android assets를 미리 gzip한 실측: APK 이득은 0, .pack.gz는 .pack이 되어 FileNotFoundException</a></li>
         <li><a href="https://sugarmount21.com/ax/co-authored-by-trailer-audit/">Co-Authored-By 트레일러 없는 커밋, 확인한 29개 중 26개는 에이전트가 만들었다</a></li>
         <li><a href="https://sugarmount21.com/ax/windows-harness-claude-code-install/">클로드 코드 윈도우 설치: Git부터 첫 실행까지</a></li>
       </ul>
@@ -4739,7 +4843,7 @@ font.save(dst)</code></pre>
         <li><a href="https://sugarmount21.com/ax/jpeg-target-size-search/">JPEG를 용량 상한에 맞추는 법: 품질 이분 탐색, 긴 변 예측, 마지막에 원본과 비교</a></li>
         <li><a href="https://sugarmount21.com/ax/compose-korean-line-break/">Compose 한글 줄바꿈은 음절에서 끊기고, &#x27;R/u/l/e&#x27; 세로 깨짐은 Row 측정 순서 탓이었다</a></li>
         <li><a href="https://sugarmount21.com/ax/hwpx-octet-stream-intent-filter/">안드로이드에서 HWPX는 octet-stream으로도 온다: 보낸 앱별 인텐트 18행과 intent-filter 설계</a></li>
-        <li><a href="https://sugarmount21.com/ax/pdf-scroll-stutter-measure/">안드로이드 PDF 스크롤 끊김, 프레임 통계는 정상</a></li>
+        <li><a href="https://sugarmount21.com/ax/ndk-16kb-page-blue-tint/">Android 16KB 페이지 대응, NDK를 올리기 전에 링커 플래그부터: NDK 27·29의 파란 색조</a></li>
         <li><a href="https://sugarmount21.com/ax/windows-harness-claude-code-install/">클로드 코드 윈도우 설치: Git부터 첫 실행까지</a></li>
         <li><a href="https://sugarmount21.com/ax/wsl-to-windows-claude-code/">클로드 코드 WSL vs 윈도우 네이티브: 옮겨 보고 달라진 것</a></li>
       </ul>
@@ -5051,8 +5155,8 @@ Mem:              13           8           2           0           2           4
     <section aria-labelledby="ax-related-heading">
       <h2 id="ax-related-heading">다른 AX 노트</h2>
       <ul>
-        <li><a href="https://sugarmount21.com/ax/pdf-scroll-stutter-measure/">안드로이드 PDF 스크롤 끊김, 프레임 통계는 정상</a></li>
         <li><a href="https://sugarmount21.com/ax/hwp-hancom-resave-check/">고친 HWP 7개 한컴 호환성 테스트: 열기 7/7, 다른 이름으로 저장은 로그인 뒤 2/2</a></li>
+        <li><a href="https://sugarmount21.com/ax/co-authored-by-trailer-audit/">Co-Authored-By 트레일러 없는 커밋, 확인한 29개 중 26개는 에이전트가 만들었다</a></li>
       </ul>
       <p><a href="https://sugarmount21.com/ax/">AX 노트 전체 보기</a></p>
     </section>]]></description>
@@ -5864,8 +5968,8 @@ anr=$($ADB logcat -d -b events | grep -cE "am_anr.*,$P,")</code></pre>
     <section aria-labelledby="ax-related-heading">
       <h2 id="ax-related-heading">다른 AX 노트</h2>
       <ul>
-        <li><a href="https://sugarmount21.com/ax/pdf-scroll-stutter-measure/">안드로이드 PDF 스크롤 끊김, 프레임 통계는 정상</a></li>
         <li><a href="https://sugarmount21.com/ax/string-version-compare/">&quot;6.7&quot; &lt; &quot;6.11&quot;이 거짓이라 콘텐츠 갱신이 멈췄다: 6.2~6.9 기기만 막힌 Remote Config 버전 비교</a></li>
+        <li><a href="https://sugarmount21.com/ax/ndk-16kb-page-blue-tint/">Android 16KB 페이지 대응, NDK를 올리기 전에 링커 플래그부터: NDK 27·29의 파란 색조</a></li>
       </ul>
       <p><a href="https://sugarmount21.com/ax/">AX 노트 전체 보기</a></p>
     </section>]]></description>
@@ -7161,199 +7265,6 @@ anr=$($ADB logcat -d -b events | grep -cE "am_anr.*,$P,")</code></pre>
       <h2 id="app">사진 반전·회전 앱 정보</h2>
       <p>거울처럼 찍힌 셀카나 옆으로 누운 사진을 좌우·상하로 뒤집고 90°씩 돌려 새 파일로 저장하는 Android 앱이에요. 저장소 권한을 묻지 않고, Android 10 이상에서 써요.</p>
       <div class="actions"><a class="button play-badge" href="https://play.google.com/store/apps/details?id=com.sugarmount.sugarflip&amp;referrer=utm_source%3Dsugarmount21.com%26utm_medium%3Dhowto%26utm_campaign%3Dsugarflip&amp;hl=ko" rel="noopener">사진 반전·회전 Google Play에서 받기</a><a class="button button--outline" href="https://sugarmount21.com/apps/image-flip/">사진 반전·회전 앱 소개</a></div>
-    </section>]]></description>
-    <pubDate>Sun, 18 Oct 2026 09:00:00 +0900</pubDate>
-  </item>
-  <item>
-    <title>Android 앱 전체 목록 – SugarMount</title>
-    <link>https://sugarmount21.com/apps/</link>
-    <guid isPermaLink="true">https://sugarmount21.com/apps/</guid>
-    <description><![CDATA[<header class="hero">
-      <h1>앱</h1>
-      <p class="lead">SugarMount가 Google Play에 낸 Android 앱입니다. 출시된 앱은 모두 무료로 설치하고 회원 가입 없이 씁니다.</p>
-      <ul class="chips" aria-label="분야"><li><a href="https://sugarmount21.com/apps/#photo">사진·영상</a></li><li><a href="https://sugarmount21.com/apps/#document">문서·글</a></li><li><a href="https://sugarmount21.com/apps/#everyday">생활</a></li><li><a href="https://sugarmount21.com/apps/#games">게임</a></li></ul>
-    </header>
-    <section class="group" id="photo" aria-labelledby="photo-h">
-      <h2 class="group-title" id="photo-h">사진·영상</h2>
-      <ul class="app-rows">
-          <li class="app-row" style="--sds-vt:app-sugaralbum">
-            <img class="app-icon" src="https://sugarmount21.com/assets/apps/sugaralbum/icon.webp" width="56" height="56" alt="">
-            <div>
-              <h3 class="app-row-title"><a href="https://sugarmount21.com/apps/sugaralbum/">슈가앨범</a></h3>
-              <p class="status"><span class="badge badge--live">Google Play</span> <span class="brandline">SugarAlbum</span></p>
-              <p class="tagline">사진을 고르면 영상이 돼요.</p>
-              <p class="actions"><a class="button button--s play-badge" href="https://play.google.com/store/apps/details?id=com.sugarmount.sugaralbum&amp;referrer=utm_source%3Dsugarmount21.com%26utm_medium%3Dhub%26utm_campaign%3Dsugaralbum&amp;hl=ko" rel="noopener">슈가앨범 Google Play에서 받기</a></p>
-              <p class="links"><a href="https://sugarmount21.com/privacy/sugaralbum/">슈가앨범 개인정보처리방침</a></p>
-            </div>
-          </li>
-          <li class="app-row" style="--sds-vt:app-sugarcompress">
-            <img class="app-icon" src="https://sugarmount21.com/assets/apps/sugarcompress/icon.webp" width="56" height="56" alt="">
-            <div>
-              <h3 class="app-row-title"><a href="https://sugarmount21.com/apps/image-compress/">사진 용량 줄이기</a></h3>
-              <p class="status"><span class="badge badge--live">Google Play</span> <span class="brandline">SugarCompress</span></p>
-              <p class="tagline">사진을 정한 용량 아래로 줄입니다. 100 KB, 500 KB처럼.</p>
-              <ul class="related-links">
-                <li><a href="https://sugarmount21.com/apps/image-compress/id-photo-size/">갤럭시에서 증명사진 용량 줄이는 법</a></li>
-                <li><a href="https://sugarmount21.com/apps/image-compress/photo-under-100kb/">갤럭시에서 사진을 100KB 이하로 줄이는 법</a></li>
-              </ul>
-              <p class="actions"><a class="button button--s play-badge" href="https://play.google.com/store/apps/details?id=com.sugarmount.sugarcompress&amp;referrer=utm_source%3Dsugarmount21.com%26utm_medium%3Dhub%26utm_campaign%3Dsugarcompress&amp;hl=ko" rel="noopener">사진 용량 줄이기 Google Play에서 받기</a></p>
-              <p class="links"><a href="https://sugarmount21.com/privacy/image-compress/">사진 용량 줄이기 개인정보처리방침</a></p>
-            </div>
-          </li>
-          <li class="app-row" style="--sds-vt:app-sugarflip">
-            <img class="app-icon" src="https://sugarmount21.com/assets/apps/sugarflip/icon.webp" width="56" height="56" alt="">
-            <div>
-              <h3 class="app-row-title"><a href="https://sugarmount21.com/apps/image-flip/">사진 반전·회전</a></h3>
-              <p class="status"><span class="badge badge--live">Google Play</span> <span class="brandline">SugarFlip</span></p>
-              <p class="tagline">뒤집고 돌린 사진을 새 파일로 저장합니다.</p>
-              <ul class="related-links">
-                <li><a href="https://sugarmount21.com/apps/image-flip/unmirror-selfie/">갤럭시 셀카 좌우반전, 이미 찍은 사진 되돌리는 법</a></li>
-              </ul>
-              <p class="actions"><a class="button button--s play-badge" href="https://play.google.com/store/apps/details?id=com.sugarmount.sugarflip&amp;referrer=utm_source%3Dsugarmount21.com%26utm_medium%3Dhub%26utm_campaign%3Dsugarflip&amp;hl=ko" rel="noopener">사진 반전·회전 Google Play에서 받기</a></p>
-              <p class="links"><a href="https://sugarmount21.com/privacy/image-flip/">사진 반전·회전 개인정보처리방침</a></p>
-            </div>
-          </li>
-          <li class="app-row" style="--sds-vt:app-sugarconvert">
-            <img class="app-icon" src="https://sugarmount21.com/assets/apps/sugarconvert/icon.webp" width="56" height="56" alt="">
-            <div>
-              <h3 class="app-row-title"><a href="https://sugarmount21.com/apps/image-convert/">이미지 변환 JPG·PNG·WebP</a></h3>
-              <p class="status"><span class="badge badge--live">Google Play</span> <span class="brandline">SugarConvert</span></p>
-              <p class="tagline">HEIC·PNG·WebP를 JPG로, 여러 장 한 번에 바꿉니다.</p>
-              <ul class="related-links">
-                <li><a href="https://sugarmount21.com/apps/image-convert/heic-to-jpg/">갤럭시에서 HEIC 사진을 JPG로 바꾸는 법</a></li>
-                <li><a href="https://sugarmount21.com/apps/image-convert/png-to-jpg/">갤럭시에서 PNG를 JPG로 바꾸는 법, 투명 배경은?</a></li>
-              </ul>
-              <p class="actions"><a class="button button--s play-badge" href="https://play.google.com/store/apps/details?id=com.sugarmount.sugarconvert&amp;referrer=utm_source%3Dsugarmount21.com%26utm_medium%3Dhub%26utm_campaign%3Dsugarconvert&amp;hl=ko" rel="noopener">이미지 변환 JPG·PNG·WebP Google Play에서 받기</a></p>
-              <p class="links"><a href="https://sugarmount21.com/privacy/image-convert/">이미지 변환 JPG·PNG·WebP 개인정보처리방침</a></p>
-            </div>
-          </li>
-      </ul>
-    </section>
-    <section class="group" id="document" aria-labelledby="document-h">
-      <h2 class="group-title" id="document-h">문서·글</h2>
-      <ul class="app-rows">
-          <li class="app-row" style="--sds-vt:app-sugarspeller">
-            <img class="app-icon" src="https://sugarmount21.com/assets/apps/sugarspeller/icon.webp" width="56" height="56" alt="">
-            <div>
-              <h3 class="app-row-title"><a href="https://sugarmount21.com/apps/sugarspeller/">한글 띄어쓰기</a></h3>
-              <p class="status"><span class="badge badge--live">Google Play</span> <span class="brandline">SugarSpeller</span></p>
-              <p class="tagline">붙여 넣거나 공유한 문장의 맞춤법과 띄어쓰기를 한 번에 고쳐요.</p>
-              <ul class="related-links">
-                <li><a href="https://sugarmount21.com/apps/sugarspeller/long-text-check/">맞춤법 검사기 글자 수 제한, 휴대폰으로 긴 글 검사</a></li>
-              </ul>
-              <p class="actions"><a class="button button--s play-badge" href="https://play.google.com/store/apps/details?id=com.sugarmount.sugarspeller&amp;referrer=utm_source%3Dsugarmount21.com%26utm_medium%3Dhub%26utm_campaign%3Dsugarspeller&amp;hl=ko" rel="noopener">한글 띄어쓰기 Google Play에서 받기</a></p>
-              <p class="links"><a href="https://sugarmount21.com/privacy/sugarspeller/">한글 띄어쓰기 개인정보처리방침</a></p>
-            </div>
-          </li>
-          <li class="app-row" style="--sds-vt:app-sugarclip">
-            <img class="app-icon" src="https://sugarmount21.com/assets/apps/sugarclip/icon.webp" width="56" height="56" alt="">
-            <div>
-              <h3 class="app-row-title"><a href="https://sugarmount21.com/apps/sugarclip/">SugarClip</a></h3>
-              <p class="status"><span class="badge badge--live">Google Play</span></p>
-              <p class="tagline">텍스트를 복사하면 정해 둔 메모 앱으로 보내고, 기록해 둬요.</p>
-              <p class="actions"><a class="button button--s play-badge" href="https://play.google.com/store/apps/details?id=com.sugarmount.sugarclip&amp;referrer=utm_source%3Dsugarmount21.com%26utm_medium%3Dhub%26utm_campaign%3Dsugarclip&amp;hl=ko" rel="noopener">SugarClip Google Play에서 받기</a></p>
-              <p class="links"><a href="https://sugarmount21.com/privacy/sugarclip/">SugarClip 개인정보처리방침</a></p>
-            </div>
-          </li>
-          <li class="app-row" style="--sds-vt:app-sugardoc">
-            <img class="app-icon" src="https://sugarmount21.com/assets/apps/sugardoc/icon.webp" width="56" height="56" alt="">
-            <div>
-              <h3 class="app-row-title"><a href="https://sugarmount21.com/apps/doc-viewer/">한글뷰어 슈가독</a></h3>
-              <p class="status"><span class="badge badge--live">Google Play</span> <span class="brandline">SugarDoc</span></p>
-              <p class="tagline">받은 한글 문서와 PDF를 바로 열고, 다시 찾습니다.</p>
-              <ul class="related-links">
-                <li><a href="https://sugarmount21.com/apps/doc-viewer/hwp-to-pdf/">핸드폰에서 HWP 한글 파일을 PDF로 저장하는 법</a></li>
-                <li><a href="https://sugarmount21.com/apps/doc-viewer/hwp-vs-hwpx/">HWP와 HWPX 차이, 휴대폰에서 둘 다 여는 법</a></li>
-                <li><a href="https://sugarmount21.com/apps/doc-viewer/hwpx-open/">카톡·휴대폰에서 HWPX 파일이 안 열릴 때</a></li>
-              </ul>
-              <p class="actions"><a class="button button--s play-badge" href="https://play.google.com/store/apps/details?id=com.sugarmount.sugardoc&amp;referrer=utm_source%3Dsugarmount21.com%26utm_medium%3Dhub%26utm_campaign%3Dsugardoc&amp;hl=ko" rel="noopener">한글뷰어 슈가독 Google Play에서 받기</a></p>
-              <p class="links"><a href="https://sugarmount21.com/privacy/doc-viewer/">한글뷰어 슈가독 개인정보처리방침</a></p>
-            </div>
-          </li>
-          <li class="app-row" style="--sds-vt:app-axfamily">
-            <img class="app-icon" src="https://sugarmount21.com/assets/apps/axfamily/icon.webp" width="56" height="56" alt="">
-            <div>
-              <h3 class="app-row-title"><a href="https://sugarmount21.com/apps/axfamily/">AXFamily</a></h3>
-              <p class="status"><span class="badge badge--live">Google Play</span></p>
-              <p class="tagline">가족 일, 누가 챙길지까지 한 화면에</p>
-              <ul class="related-links">
-                <li><a href="https://sugarmount21.com/apps/axfamily/family-calendar-sharing/">가족 일정 공유 방법, 누가 챙길지까지 정하기</a></li>
-                <li><a href="https://sugarmount21.com/apps/axfamily/family-trip/">아이와 여행 준비, 낮잠 맞춘 일정부터 사진 앨범까지</a></li>
-                <li><a href="https://sugarmount21.com/apps/axfamily/school-notices/">가정통신문·알림장·학원 일정, 가족과 함께 정리하기</a></li>
-              </ul>
-              <p class="actions"><a class="button button--s play-badge" href="https://play.google.com/store/apps/details?id=com.sugarmount.axfamily&amp;referrer=utm_source%3Dsugarmount21.com%26utm_medium%3Dhub%26utm_campaign%3Daxfamily&amp;hl=ko" rel="noopener">AXFamily Google Play에서 받기</a></p>
-              <p class="links"><a href="https://sugarmount21.com/privacy/axfamily/">AXFamily 개인정보처리방침</a></p>
-            </div>
-          </li>
-      </ul>
-    </section>
-    <section class="group" id="everyday" aria-labelledby="everyday-h">
-      <h2 class="group-title" id="everyday-h">생활</h2>
-      <ul class="app-rows">
-          <li class="app-row" style="--sds-vt:app-sugarcard">
-            <img class="app-icon" src="https://sugarmount21.com/assets/apps/sugarcard/icon.webp" width="56" height="56" alt="">
-            <div>
-              <h3 class="app-row-title"><a href="https://sugarmount21.com/apps/sugarcard/">생생카드</a></h3>
-              <p class="status"><span class="badge badge--live">Google Play</span> <span class="brandline">SugarCard</span></p>
-              <p class="tagline">설날·추석·크리스마스 인사말 카드를 만들어 바로 보내요.</p>
-              <ul class="related-links">
-                <li><a href="https://sugarmount21.com/apps/sugarcard/christmas-greetings/">크리스마스 인사말 문구와 카드, 휴대폰으로 보내는 법</a></li>
-              </ul>
-              <p class="actions"><a class="button button--s play-badge" href="https://play.google.com/store/apps/details?id=com.sugarmount.sugarcard&amp;referrer=utm_source%3Dsugarmount21.com%26utm_medium%3Dhub%26utm_campaign%3Dsugarcard&amp;hl=ko" rel="noopener">생생카드 Google Play에서 받기</a></p>
-              <p class="links"><a href="https://sugarmount21.com/privacy/sugarcard/">생생카드 개인정보처리방침</a></p>
-            </div>
-          </li>
-          <li class="app-row" style="--sds-vt:app-trimbox">
-            <img class="app-icon" src="https://sugarmount21.com/assets/apps/trimbox/icon.webp" width="56" height="56" alt="">
-            <div>
-              <h3 class="app-row-title"><a href="https://sugarmount21.com/apps/trimbox/">트림박스</a></h3>
-              <p class="status"><span class="badge badge--live">Google Play</span> <span class="brandline">TrimBox</span></p>
-              <p class="tagline">캠핑 짐, 내 차 트렁크에 다 실릴까? 실어 보고 떠나요.</p>
-              <ul class="related-links">
-                <li><a href="https://sugarmount21.com/apps/trimbox/pack-before-you-go/">떠나기 전에, 폰으로 먼저 실어 봐요</a></li>
-                <li><a href="https://sugarmount21.com/apps/trimbox/trunk-size/">우리 차 트렁크에 캠핑 짐 얼마나 들어갈까?</a></li>
-              </ul>
-              <p class="actions"><a class="button button--s play-badge" href="https://play.google.com/store/apps/details?id=com.sugarmount.trimbox&amp;referrer=utm_source%3Dsugarmount21.com%26utm_medium%3Dhub%26utm_campaign%3Dtrimbox&amp;hl=ko" rel="noopener">트림박스 Google Play에서 받기</a></p>
-              <p class="links"><a href="https://sugarmount21.com/privacy/trimbox/">트림박스 개인정보처리방침</a></p>
-            </div>
-          </li>
-      </ul>
-    </section>
-    <section class="group" id="games" aria-labelledby="games-h">
-      <h2 class="group-title" id="games-h">게임</h2>
-      <ul class="app-rows">
-          <li class="app-row" style="--sds-vt:app-arrows">
-            <img class="app-icon" src="https://sugarmount21.com/assets/apps/arrows/icon.webp" width="56" height="56" alt="">
-            <div>
-              <h3 class="app-row-title"><a href="https://sugarmount21.com/apps/arrow-knots/">화살표 매듭풀기</a></h3>
-              <p class="status"><span class="badge badge--live">Google Play</span> <span class="brandline">Arrow Knots</span></p>
-              <p class="tagline">얽힌 화살표를 차례로 빼서 판을 비우는 퍼즐 게임.</p>
-              <p class="actions"><a class="button button--s play-badge" href="https://play.google.com/store/apps/details?id=com.sugarmount.arrows&amp;referrer=utm_source%3Dsugarmount21.com%26utm_medium%3Dhub%26utm_campaign%3Darrows&amp;hl=ko" rel="noopener">화살표 매듭풀기 Google Play에서 받기</a></p>
-              <p class="links"><a href="https://sugarmount21.com/privacy/arrow-knots/">화살표 매듭풀기 개인정보처리방침</a></p>
-            </div>
-          </li>
-          <li class="app-row" style="--sds-vt:app-blocks">
-            <img class="app-icon" src="https://sugarmount21.com/assets/apps/blocks/icon.webp" width="56" height="56" alt="">
-            <div>
-              <h3 class="app-row-title"><a href="https://sugarmount21.com/apps/blocks/">한판블록</a></h3>
-              <p class="status"><span class="badge badge--live">Google Play</span> <span class="brandline">Block Turn</span></p>
-              <p class="tagline">정해진 세 조각으로 막힌 판을 뒤집는 블록 퍼즐.</p>
-              <p class="actions"><a class="button button--s play-badge" href="https://play.google.com/store/apps/details?id=com.sugarmount.blocks&amp;referrer=utm_source%3Dsugarmount21.com%26utm_medium%3Dhub%26utm_campaign%3Dblocks&amp;hl=ko" rel="noopener">한판블록 Google Play에서 받기</a></p>
-              <p class="links"><a href="https://sugarmount21.com/privacy/blocks/">한판블록 개인정보처리방침</a></p>
-            </div>
-          </li>
-      </ul>
-    </section>
-    <section aria-labelledby="soon-h">
-      <h2 id="soon-h">출시 예정</h2>
-      <ul>
-        <li>차서랍 · 차 한 대에 서랍 하나. 영수증·서류는 AI가 넣고, 빠진 건 알려 드립니다. · <a href="https://sugarmount21.com/privacy/cardrawer/">차서랍 개인정보처리방침</a></li>
-      </ul>
-    </section>
-    <section aria-labelledby="contact-heading">
-      <h2 id="contact-heading">문의</h2>
-      <p>앱 사용 중 문제가 있거나 궁금한 점이 있으면 이메일로 보내 주세요.</p>
-      <p>이메일: <a href="mailto:sugarmount21@gmail.com">sugarmount21@gmail.com</a></p>
     </section>]]></description>
     <pubDate>Sun, 18 Oct 2026 09:00:00 +0900</pubDate>
   </item>

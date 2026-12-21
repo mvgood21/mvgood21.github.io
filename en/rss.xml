@@ -6,7 +6,105 @@
   <description>Small Android apps that each do one thing simply, from shrinking photos and opening Korean HWP documents to checking Korean spelling and playing puzzle games.</description>
   <language>en</language>
   <atom:link href="https://sugarmount21.com/en/rss.xml" rel="self" type="application/rss+xml"/>
-  <lastBuildDate>Sun, 20 Dec 2026 09:00:00 +0900</lastBuildDate>
+  <lastBuildDate>Tue, 22 Dec 2026 09:00:00 +0900</lastBuildDate>
+  <item>
+    <title>Flutter Impeller jank: the raster cache is off – SugarMount</title>
+    <link>https://sugarmount21.com/en/ax/flutter-impeller-raster-cache-jank/</link>
+    <guid isPermaLink="true">https://sugarmount21.com/en/ax/flutter-impeller-raster-cache-jank/</guid>
+    <description><![CDATA[<section class="hero">
+    <figure class="ax-cover-art"><img src="https://sugarmount21.com/assets/ax/cover/flutter-impeller-raster-cache-jank-en.webp" width="1200" height="900" alt="" fetchpriority="high" decoding="async"></figure>
+      <span class="eyebrow">AX notes · Measurement</span>
+      <h1>Flutter Impeller jank: the raster cache is off</h1>
+      <p class="lead">Claude Code's first fix for our Flutter jank, RepaintBoundary, changed nothing. Removing a fade and keeping the drawings as images cut slow frames from 57% to 5-8%.</p>
+      <p>In <a href="https://sugarmount21.com/en/apps/trimbox/">TrimBox</a>, our trunk-packing app, the car picker is a bottom sheet: tap a brand and you get that brand's cars. On December 13 we measured that transition on a Galaxy S20, and more than half of the frames that reached the screen were slow. Opening and closing the sheet or scrolling the list gave only 4 to 6% slow frames.</p>
+      <p>The Claude Code agent's first fix was <code>RepaintBoundary</code>, a widget that lets Flutter repaint one part of the screen separately from the rest. The numbers stayed where they were. When we counted later, the car drawings weren't being repainted during the transition, so there was nothing for it to save. The remaining cost was most likely in turning the drawings into pixels, and Impeller, Flutter's newer renderer, doesn't keep those pixels for you.</p>
+    </section>
+    <section aria-labelledby="result">
+      <h2 id="result">Four builds, measured the same way</h2>
+      <p>The transition takes 220 ms. We went into a brand and back out three times. A 60 Hz screen refreshes about every 16.7 ms, so those six transitions should produce about 79 frames. The tool sorts the gaps between frames into buckets (16, 33, 50 ms and so on), and we count a frame as slow when its gap lands in the 33 ms bucket or higher. A 33 ms gap means one refresh was missed.</p>
+      <figure><img src="https://sugarmount21.com/assets/ax/flutter-impeller-raster-cache-jank-shot1-en.webp" width="1200" height="630" alt="Bar chart of frames while a brand list opened and closed three times: 28 of 49 slow (57%) originally, 29 of 49 (59%) with RepaintBoundary, 41-42% with an opaque slide, then 8% and 5% once the car drawings were kept as images" loading="lazy"><figcaption>The 16, 33, 50 and 66 ms buckets of the S20 frame-gap histograms in our work log (Dec 13, 2026, release builds). The first two builds were measured once, the last two twice.</figcaption></figure>
+      <p>The original build showed 49 frames. The last one, measured twice, showed 79 and 82. The commit message quotes only the better of those runs, 4 slow frames out of 82.</p>
+    </section>
+    <section aria-labelledby="screen">
+      <h2 id="screen">The car drawings on the cards</h2>
+      <figure><img src="https://sugarmount21.com/assets/ax/flutter-impeller-raster-cache-jank-shot2-en.webp" width="984" height="693" alt="Two screens of the TrimBox car picker, in Korean. Left: the first screen with &quot;my cars&quot; cards and brand tiles. Right: the Hyundai list. Every card has a drawing of a car&#x27;s open trunk on a navy background" loading="lazy"><figcaption>The transition we measured goes from the left screen to the right one. Captured on a Galaxy S21 after the fix (Dec 13, 2026) and cropped at the bottom, so seven of the eight drawings are visible.</figcaption></figure>
+      <p>A <code>CustomPainter</code> draws the car on each card in code: a navy gradient, a blurred shadow under the car, and a blurred glow around the tail lamps. On our S21 screenshots, the two screens show eight of these drawings between them.</p>
+      <p>The original transition stacked both screens, cross-faded them with <code>FadeTransition</code>, and slid them sideways by 12%.</p>
+    </section>
+    <section aria-labelledby="first-guess">
+      <h2 id="first-guess">RepaintBoundary had nothing to save</h2>
+      <p>The agent read the transition code and concluded that <code>SlideTransition</code> has no layer of its own, so every car was being repainted on every frame. It wrapped both screens and each drawing in a <code>RepaintBoundary</code>. The rebuilt app measured 29 slow frames out of 49, one more than before.</p>
+      <p>We checked that conclusion on December 15, while writing this note. In a copy of the code from just before the fix, we put a counter in the drawing's <code>paint()</code> and stepped through the transition 16 ms at a time in a widget test.</p>
+      <pre><code>PAINTS in1  perFrame=[0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+PAINTS out1 perFrame=[0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]</code></pre>
+      <p><code>in1</code> is going into a brand and <code>out1</code> is coming back; each number is the count of <code>paint()</code> calls in that frame. Each drawing was painted once, when its screen appeared, and never again during the movement. Adding the <code>RepaintBoundary</code> widgets gave exactly the same counts. Both screens were scroll views, and Flutter's scroll views and <code>SliverList.builder</code> already come with these boundaries.</p>
+      <p>What <code>paint()</code> produces is a recording of drawing commands. Turning that recording into pixels is separate work, done by the engine. The <a href="https://api.flutter.dev/flutter/widgets/RepaintBoundary-class.html">RepaintBoundary docs</a> say the engine "may choose to pay a one time cost of rasterizing and caching the pixel values of the subtree". That store of finished pixels is the raster cache.</p>
+      <p>On Impeller it is switched off. In the engine source for Flutter 3.35.1, the version this app uses, the base <code>Surface</code> class has the cache on by default, and Impeller's <a href="https://github.com/flutter/flutter/blob/1e9a811bf8e70466596bcf0ea3a8b5adb5f17f7f/engine/src/flutter/shell/gpu/gpu_surface_vulkan_impeller.cc">Vulkan class</a> and OpenGL class both override it:</p>
+      <pre><code>bool GPUSurfaceVulkanImpeller::EnableRasterCache() const {
+  return false;
+}</code></pre>
+      <p>A Flutter engine developer said as much when closing <a href="https://github.com/flutter/flutter/issues/23535#issuecomment-2285259996">issue 23535</a> in August 2024: "Impeller is moving away from full scene or layer based caching." Impeller is the default from Android 10; on Android 9 and lower the same Flutter falls back to the older Skia renderer.</p>
+      <figure class="ax-fig"><img src="https://sugarmount21.com/assets/ax/flutter-impeller-raster-cache-jank-1-en.webp" width="1200" height="543" alt="Comparison of the work behind a moving car drawing. Calls to paint() were already one per drawing, and stay at one with RepaintBoundary. Making pixels is needed every frame: on Skia the engine may cache them, but Impeller&#x27;s raster cache is off" loading="lazy"><figcaption>RepaintBoundary only reduces the work on the left, and that was already down to one call.</figcaption></figure>
+    </section>
+    <section aria-labelledby="fix">
+      <h2 id="fix">Dropping the fade, then keeping the drawings as images</h2>
+      <p>The fade was the second suspect. To blend something at partial opacity, the engine may have to draw it into an offscreen buffer first and then composite it. The agent took the two stacked screens to be such a case and removed the transparency: the car list, painted with the sheet's own background colour, now slides in from the right over the first screen. Frames of 50 ms or more almost disappeared, but 41-42% were still slow.</p>
+      <p>The next suspect was the blur in the car drawings. A drawing of an empty trunk is the same picture for the whole transition, so the app now draws it once at the phone's resolution, keeps the result as an image, and draws that image from then on. Cut down to its skeleton, the code looks like this:</p>
+      <pre><code>var img = _cache.remove(key);            // reinsert as most recent
+if (img == null) {
+  final rec = ui.PictureRecorder();
+  _paintPortrait(Canvas(rec)..scale(scale), size);
+  final pic = rec.endRecording();
+  img = pic.toImageSync((size.width * scale).ceil(), (size.height * scale).ceil());
+  pic.dispose();
+  if (_cache.length &gt;= 48) _cache.remove(_cache.keys.first)?.dispose();
+}
+_cache[key] = img;
+canvas.drawImageRect(img, srcRect, dstRect, Paint()..filterQuality = FilterQuality.medium);</code></pre>
+      <p><code>scale</code> is the device pixel ratio; leave it out and the picture looks blurry. <code>key</code> holds every value that changes the drawing, including the car, the revision of its definition, whether the cabin light is on, the size and the scale. Drawings with luggage in the trunk are never stored. A test on the Sorento checks that the stored picture stays within 2 of 255 colour steps of the direct drawing.</p>
+      <p>A 72x50 drawing at 3x takes about 130 KB, so 48 of that size would use about 6 MB (calculated, not measured).</p>
+    </section>
+    <aside class="ax-cta ax-cta--inline"><p>Running into the same problem? Email us what you are seeing and we will reply. <a href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20Flutter%20Impeller%20jank%3A%20the%20raster%20cache%20is%20off">Email us</a></p></aside>
+    <section aria-labelledby="side-effects">
+      <h2 id="side-effects">Two bugs the new transition introduced</h2>
+      <p>A final review found two problems the commit had caused, and the fix went in 18 minutes after the original commit. The first tap on a brand rebuilt the first screen from scratch, so its scroll position jumped to the top, because the type of widget wrapped around it changed at that moment. And if you touched the screen right after going back, the car list that was still sliding out took the touch and picked a car you hadn't meant to pick.</p>
+      <p>The wrapping widgets now keep the same types in the same order, and neither screen accepts touches during the slide. Neither bug shows up in a frame count, so each got its own widget test.</p>
+    </section>
+    <section aria-labelledby="which">
+      <h2 id="which">Which change removes which cost</h2>
+      <div class="table-wrap"><table><thead><tr><th>Change</th><th>Work it removes</th><th>Work left on Impeller</th><th>Fits when</th></tr></thead><tbody><tr><td><code>RepaintBoundary</code></td><td>Calling <code>paint()</code> again</td><td>Making the pixels again</td><td><code>paint()</code> runs on every frame of the transition</td></tr><tr><td>Opaque slide instead of a fade</td><td>Drawing to an offscreen buffer and blending</td><td>Drawing what's inside the layer</td><td>Two screen-sized layers overlap</td></tr><tr><td>One stored image per drawing (<code>toImageSync</code>)</td><td>Redrawing blurs and gradients</td><td>Image memory, cache keys</td><td>Several small, unchanging drawings animate together</td></tr><tr><td><code>SnapshotWidget</code></td><td>Redrawing the whole wrapped screen</td><td>Content is frozen while it animates</td><td>A whole screen slides or scales for a short time</td></tr></tbody></table></div>
+      <p><code>SnapshotWidget</code> ships with Flutter, and <a href="https://api.flutter.dev/flutter/widgets/SnapshotWidget-class.html">its docs</a> describe it as useful for short animations "that cannot rely on raster caching". Our log has no sign that the agent considered it, and we haven't measured it. If you're fixing this for the first time, try it first: it takes less code. With its default mode it throws if the wrapped screen contains a platform view, such as a map or an ad.</p>
+      <p>The <a href="https://api.flutter.dev/flutter/widgets/Opacity-class.html">Opacity docs</a> recommend <code>FadeTransition</code> over animating <code>Opacity</code> directly. That avoids rebuilding the widget, but the cost of drawing its contents offscreen can remain. Don't store images of something that changes every frame: an <a href="https://github.com/flutter/flutter/issues/193941">issue opened in October</a>, profiled on an iPhone and still open, reports that each <code>toImageSync</code> call allocates a new GPU texture.</p>
+    </section>
+    <section aria-labelledby="measure">
+      <h2 id="measure">How to find the cause in your own app</h2>
+      <ol class="steps"><li><p>Check the renderer. Right after launching the app, run <code>adb logcat -d | grep "Impeller rendering backend"</code>. If a line appears you're on Impeller, and the part in parentheses says Vulkan or OpenGLES. If nothing appears, force-stop the app, launch it again and check once more. On Windows, run the commands in this note from Git Bash.</p></li><li><p>Set the phone's display to 60 Hz and install a release build. At 120 Hz a normal gap is about 8 ms, so the thresholds below change.</p></li><li><p>Turn the recorder on and clear it right before the action, then repeat that one action three times. Our first recording mixed several actions and couldn't tell us which one was slow.</p><pre><code>   adb shell dumpsys SurfaceFlinger --timestats -enable -clear</code></pre></li><li><p>Pull the frame-gap (present2present) histogram for the SurfaceView layer the app draws to. Replace <code>com.example</code> with your package name. Buckets above 102 ms are treated as pauses between actions and left out. The 16 and 17 ms buckets are normal; missed frames start at 33 ms. The last line turns the recorder off.</p><pre><code>   adb shell dumpsys SurfaceFlinger --timestats -dump |
+     awk '/layerName = SurfaceView\[com.example/{f=1} f &amp;&amp; /present2present histogram/{getline; print; exit}' |
+     tr ' ' '\n' | awk -F'ms=' '$1 &lt;= 102 &amp;&amp; $2 &gt; 0'
+   adb shell dumpsys SurfaceFlinger --timestats -disable</code></pre></li><li><p>Once you know the slow action, repeat it in a profile build with the <a href="https://docs.flutter.dev/perf/ui-performance">performance overlay</a> on. Long bars in the top graph, the raster thread, mean the cost is in making pixels. Long bars in the bottom graph, the UI thread, mean it is in building widgets and calling <code>paint()</code>.</p></li><li><p>If it's the raster thread, turn off only the fade and measure, then restore it, turn off only the blur (<code>MaskFilter.blur</code>) and measure again. If the fade makes the big difference, use the second row of the table; if the blur does, use the third. We didn't separate them this way ourselves, so we don't know each one's share.</p></li><li><p>If it's the UI thread, put a counter in <code>paint()</code> before adding a <code>RepaintBoundary</code> and see how often it runs during the transition. If it already runs once, a boundary around that drawing won't save anything on Impeller.</p></li><li><p>Make one change at a time and repeat steps 3 and 4.</p></li></ol>
+      <p>The usual tool, <code>dumpsys gfxinfo</code>, was no use here. It counted 2 frames on the S20 and none on the S21, because Flutter draws to a SurfaceView of its own. In the native app where we chased a <a href="https://sugarmount21.com/en/ax/pdf-scroll-stutter-measure/">PDF scroll stutter</a>, the same command did count frames.</p>
+    </section>
+    <section aria-labelledby="unknown">
+      <h2 id="unknown">What we didn't measure</h2>
+      <ul><li>Step 5 is the step we skipped when we made this fix. We think the raster thread was the slow one, but we're inferring that from the <code>paint()</code> counts, the engine source, and how the numbers moved after each change.</li><li>We didn't save the renderer log from step 1 for these four builds. All 15 TrimBox logs we kept from the same S20 that day say Impeller (Vulkan). We didn't compare against a build with Impeller off.</li><li>There is no build that kept the fade and stored only the drawings, and none of the final version without <code>RepaintBoundary</code>. So we can't say how much of the cost was the fade and how much was the drawings. The build that dropped the fade also changed the slide distance and added an opaque background, so that step's gain may not all come from the transparency.</li><li>Our own filter kept only the 16, 33, 50 and 66 ms buckets, so frames in any other bucket are missing from the numbers above. The command in step 4 fixes that. The first two builds were measured only once.</li><li>The S20 is the only phone measured both before and after. The S21, measured with a different command (<code>SurfaceFlinger --latency</code>) on a build that includes the two bug fixes, had 2 slow gaps out of 78, but we have no earlier number for it.</li><li>The <code>paint()</code> counts and the colour difference come from widget tests on a PC.</li></ul>
+    </section>
+    <p class="note">As of December 15, 2026. TrimBox repository commits and the frame measurements in our work log (December 13, 2026), a widget test run on the code from just before the fix (December 15, 2026), Flutter 3.35.1 framework and engine source, Flutter docs, flutter/flutter issues 23535 and 193941.</p>
+    <p class="muted">This note is written from values SugarMount measured itself; an AI coding agent was used to draft it.</p>
+    <aside class="ax-cta" aria-labelledby="ax-cta-h"><p class="ax-cta-title" id="ax-cta-h">Questions, consulting or collaboration</p><p>Email us with a question about this note, consulting on app development or on adopting AI agents such as Claude Code, or a collaboration idea.</p><p><a class="button" href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20Flutter%20Impeller%20jank%3A%20the%20raster%20cache%20is%20off">Email us</a> <span class="muted">sugarmount21@gmail.com</span> · <a href="https://sugarmount21.com/en/ax/rss.xml">Subscribe via RSS</a></p></aside>
+    <section aria-labelledby="ax-related-heading">
+      <h2 id="ax-related-heading">More AX notes</h2>
+      <ul>
+        <li><a href="https://sugarmount21.com/en/ax/hwpx-octet-stream-intent-filter/">On Android, HWPX can arrive as application/octet-stream: an 18-row intent matrix and the intent filter that fits it</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/android7-java-time-crash/">A launch crash only on Android 7: one java.time call in a shared module and a NewApi lint gate</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/jpeg-target-size-search/">Fitting a JPEG under a file size limit: quality binary search, a predicted long edge, and a final check against the original</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/string-version-compare/">&quot;6.7&quot; &lt; &quot;6.11&quot; is false: comparing Remote Config versions as strings froze content updates</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/integration-review-defects/">Every branch passed its AI review, and the merged code still had 12 defects</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/interstitial-high-ctr-decision/">We kept a 79% AdMob interstitial CTR under watch</a></li>
+      </ul>
+      <p><a href="https://sugarmount21.com/en/ax/topic/android/">All notes on Android development</a> · <a href="https://sugarmount21.com/en/ax/">All AX notes</a></p>
+    </section>]]></description>
+    <pubDate>Tue, 22 Dec 2026 09:00:00 +0900</pubDate>
+  </item>
   <item>
     <title>We kept a 79% AdMob interstitial CTR under watch – SugarMount</title>
     <link>https://sugarmount21.com/en/ax/interstitial-high-ctr-decision/</link>
@@ -92,8 +190,8 @@
         <li><a href="https://sugarmount21.com/en/ax/interstitial-frequency-timeline/">We set interstitial frequency from device timelines, and tutorials don&#x27;t count</a></li>
         <li><a href="https://sugarmount21.com/en/ax/play-staged-rollout-completed/">A 20% staged rollout went out at 100%: Play refused a direct switch from completed back to 20%</a></li>
         <li><a href="https://sugarmount21.com/en/ax/app-open-ad-lifecycle/">AdMob app open ads: requests 2x, impressions flat</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/flutter-impeller-raster-cache-jank/">Flutter Impeller jank: the raster cache is off</a></li>
         <li><a href="https://sugarmount21.com/en/ax/wsl-to-windows-claude-code/">Claude Code on WSL vs native Windows: what changed after the move</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/market-check-before-app/">We built three photo apps before checking the market: this year&#x27;s new apps had a median of 1,166 installs</a></li>
       </ul>
       <p><a href="https://sugarmount21.com/en/ax/topic/store/">All notes on Play Store and monetization</a> · <a href="https://sugarmount21.com/en/ax/">All AX notes</a></p>
     </section>]]></description>
@@ -2993,6 +3091,12 @@ expect(all.sort()).toEqual(files.sort());</code></pre>
         <li><a href="https://sugarmount21.com/en/apps/trimbox/trunk-size/">How much camping gear fits in your trunk?</a></li>
       </ul>
     </section>
+    <section aria-labelledby="ax-app-heading">
+      <h2 id="ax-app-heading">AX notes on this app</h2>
+      <ul class="related-links">
+        <li><a href="https://sugarmount21.com/en/ax/flutter-impeller-raster-cache-jank/">Flutter Impeller jank: the raster cache is off</a></li>
+      </ul>
+    </section>
     <section aria-labelledby="related-heading">
       <h2 id="related-heading">Related apps</h2>
       <ul class="related">
@@ -3471,10 +3575,10 @@ lifecycleScope.launch {
     <section aria-labelledby="ax-related-heading">
       <h2 id="ax-related-heading">More AX notes</h2>
       <ul>
-        <li><a href="https://sugarmount21.com/en/ax/pdf-scroll-stutter-measure/">Android PDF fling stutter that frame stats missed</a></li>
         <li><a href="https://sugarmount21.com/en/ax/hwpx-octet-stream-intent-filter/">On Android, HWPX can arrive as application/octet-stream: an 18-row intent matrix and the intent filter that fits it</a></li>
         <li><a href="https://sugarmount21.com/en/ax/string-version-compare/">&quot;6.7&quot; &lt; &quot;6.11&quot; is false: comparing Remote Config versions as strings froze content updates</a></li>
         <li><a href="https://sugarmount21.com/en/ax/jpeg-target-size-search/">Fitting a JPEG under a file size limit: quality binary search, a predicted long edge, and a final check against the original</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/flutter-impeller-raster-cache-jank/">Flutter Impeller jank: the raster cache is off</a></li>
         <li><a href="https://sugarmount21.com/en/ax/build-measures-contrast/">4.5:1 contrast in the site build: the dark hover pair that failed for 7 of 11 apps</a></li>
         <li><a href="https://sugarmount21.com/en/ax/result-card-tap-through/">Rapid taps and an unlocked Retry button: a 600 ms result-card lock, and the 28 crashes a stress run found next</a></li>
       </ul>
@@ -3734,9 +3838,9 @@ tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(":core
       <h2 id="ax-related-heading">More AX notes</h2>
       <ul>
         <li><a href="https://sugarmount21.com/en/ax/jpeg-target-size-search/">Fitting a JPEG under a file size limit: quality binary search, a predicted long edge, and a final check against the original</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/flutter-impeller-raster-cache-jank/">Flutter Impeller jank: the raster cache is off</a></li>
         <li><a href="https://sugarmount21.com/en/ax/compose-korean-line-break/">Jetpack Compose splits Korean between syllables, but the stacked &#x27;R/u/l/e&#x27; label came from how a Row measures</a></li>
         <li><a href="https://sugarmount21.com/en/ax/hwpx-octet-stream-intent-filter/">On Android, HWPX can arrive as application/octet-stream: an 18-row intent matrix and the intent filter that fits it</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/ndk-16kb-page-blue-tint/">Android 16 KB page size: add the linker flag before you upgrade the NDK (NDK 27 and 29 tinted our photos blue)</a></li>
         <li><a href="https://sugarmount21.com/en/ax/subscription-details-94-percent/">A month of &#x27;temporary error&#x27;: our subscription details screen never waited for products, and 1 of 16 users started checkout</a></li>
         <li><a href="https://sugarmount21.com/en/ax/hwp-hancom-resave-check/">Seven edited HWP files in Hancom&#x27;s Android apps: 7 of 7 opened, and the re-save waited for a human sign-in</a></li>
       </ul>
@@ -4553,8 +4657,8 @@ Schedule expires: YYYY-MM-DD / register again on: YYYY-MM-DD
     <section aria-labelledby="ax-related-heading">
       <h2 id="ax-related-heading">More AX notes</h2>
       <ul>
-        <li><a href="https://sugarmount21.com/en/ax/pdf-scroll-stutter-measure/">Android PDF fling stutter that frame stats missed</a></li>
         <li><a href="https://sugarmount21.com/en/ax/wsl-to-windows-claude-code/">Claude Code on WSL vs native Windows: what changed after the move</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/jpeg-target-size-search/">Fitting a JPEG under a file size limit: quality binary search, a predicted long edge, and a final check against the original</a></li>
       </ul>
       <p><a href="https://sugarmount21.com/en/ax/">All AX notes</a></p>
     </section>]]></description>
@@ -4713,7 +4817,7 @@ font.save(dst)</code></pre>
     <section aria-labelledby="ax-related-heading">
       <h2 id="ax-related-heading">More AX notes</h2>
       <ul>
-        <li><a href="https://sugarmount21.com/en/ax/pdf-scroll-stutter-measure/">Android PDF fling stutter that frame stats missed</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/flutter-impeller-raster-cache-jank/">Flutter Impeller jank: the raster cache is off</a></li>
         <li><a href="https://sugarmount21.com/en/ax/android-assets-gz-suffix/">Pre-gzipping Android assets, measured: zero APK savings, and .pack.gz became .pack with a FileNotFoundException</a></li>
         <li><a href="https://sugarmount21.com/en/ax/compose-korean-line-break/">Jetpack Compose splits Korean between syllables, but the stacked &#x27;R/u/l/e&#x27; label came from how a Row measures</a></li>
         <li><a href="https://sugarmount21.com/en/ax/string-version-compare/">&quot;6.7&quot; &lt; &quot;6.11&quot; is false: comparing Remote Config versions as strings froze content updates</a></li>
@@ -4935,9 +5039,9 @@ FlowRow(
       <h2 id="ax-related-heading">More AX notes</h2>
       <ul>
         <li><a href="https://sugarmount21.com/en/ax/jpeg-target-size-search/">Fitting a JPEG under a file size limit: quality binary search, a predicted long edge, and a final check against the original</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/pdf-scroll-stutter-measure/">Android PDF fling stutter that frame stats missed</a></li>
         <li><a href="https://sugarmount21.com/en/ax/llm-explain-cost-limits/">The first LLM feature in a spell-check app: cost, model evaluation and daily caps for &quot;Why is this wrong?&quot;</a></li>
         <li><a href="https://sugarmount21.com/en/ax/string-version-compare/">&quot;6.7&quot; &lt; &quot;6.11&quot; is false: comparing Remote Config versions as strings froze content updates</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/android-assets-gz-suffix/">Pre-gzipping Android assets, measured: zero APK savings, and .pack.gz became .pack with a FileNotFoundException</a></li>
         <li><a href="https://sugarmount21.com/en/ax/hwp-hancom-resave-check/">Seven edited HWP files in Hancom&#x27;s Android apps: 7 of 7 opened, and the re-save waited for a human sign-in</a></li>
         <li><a href="https://sugarmount21.com/en/ax/interstitial-frequency-timeline/">We set interstitial frequency from device timelines, and tutorials don&#x27;t count</a></li>
       </ul>
@@ -5338,7 +5442,7 @@ EOF</code></pre>
       <h2 id="ax-related-heading">More AX notes</h2>
       <ul>
         <li><a href="https://sugarmount21.com/en/ax/market-check-before-app/">We built three photo apps before checking the market: this year&#x27;s new apps had a median of 1,166 installs</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/hwp-hancom-resave-check/">Seven edited HWP files in Hancom&#x27;s Android apps: 7 of 7 opened, and the re-save waited for a human sign-in</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/flutter-impeller-raster-cache-jank/">Flutter Impeller jank: the raster cache is off</a></li>
       </ul>
       <p><a href="https://sugarmount21.com/en/ax/">All AX notes</a></p>
     </section>]]></description>
@@ -7131,199 +7235,6 @@ anr=$($ADB logcat -d -b events | grep -cE "am_anr.*,$P,")</code></pre>
       <h2 id="app">Get Flip &amp; Rotate Image</h2>
       <p>An Android app that flips mirrored selfies and sideways photos left-right or top-bottom, turns them 90° at a time and saves the result as a new file. It asks for no storage permission and runs on Android 10 and later.</p>
       <div class="actions"><a class="button play-badge" href="https://play.google.com/store/apps/details?id=com.sugarmount.sugarflip&amp;referrer=utm_source%3Dsugarmount21.com%26utm_medium%3Dhowto%26utm_campaign%3Dsugarflip&amp;hl=en" rel="noopener">Get Flip &amp; Rotate Image on Google Play</a><a class="button button--outline" href="https://sugarmount21.com/en/apps/image-flip/">About Flip &amp; Rotate Image</a></div>
-    </section>]]></description>
-    <pubDate>Sun, 18 Oct 2026 09:00:00 +0900</pubDate>
-  </item>
-  <item>
-    <title>All Android apps – SugarMount</title>
-    <link>https://sugarmount21.com/en/apps/</link>
-    <guid isPermaLink="true">https://sugarmount21.com/en/apps/</guid>
-    <description><![CDATA[<header class="hero">
-      <h1>Apps</h1>
-      <p class="lead">These are the Android apps SugarMount has published on Google Play, grouped by what they do. Every released app is free to install and works without a sign-up.</p>
-      <ul class="chips" aria-label="Groups"><li><a href="https://sugarmount21.com/en/apps/#photo">Photo &amp; video</a></li><li><a href="https://sugarmount21.com/en/apps/#document">Documents &amp; text</a></li><li><a href="https://sugarmount21.com/en/apps/#everyday">Everyday</a></li><li><a href="https://sugarmount21.com/en/apps/#games">Games</a></li></ul>
-    </header>
-    <section class="group" id="photo" aria-labelledby="photo-h">
-      <h2 class="group-title" id="photo-h">Photo &amp; video</h2>
-      <ul class="app-rows">
-          <li class="app-row" style="--sds-vt:app-sugaralbum">
-            <img class="app-icon" src="https://sugarmount21.com/assets/apps/sugaralbum/icon.webp" width="56" height="56" alt="">
-            <div>
-              <h3 class="app-row-title"><a href="https://sugarmount21.com/en/apps/sugaralbum/">SugarAlbum</a></h3>
-              <p class="status"><span class="badge badge--live">Google Play</span> <span class="brandline">Easy Video Maker</span></p>
-              <p class="tagline">Pick photos, get a video.</p>
-              <p class="actions"><a class="button button--s play-badge" href="https://play.google.com/store/apps/details?id=com.sugarmount.sugaralbum&amp;referrer=utm_source%3Dsugarmount21.com%26utm_medium%3Dhub%26utm_campaign%3Dsugaralbum&amp;hl=en" rel="noopener">Get SugarAlbum on Google Play</a></p>
-              <p class="links"><a href="https://sugarmount21.com/en/privacy/sugaralbum/">SugarAlbum privacy policy</a></p>
-            </div>
-          </li>
-          <li class="app-row" style="--sds-vt:app-sugarcompress">
-            <img class="app-icon" src="https://sugarmount21.com/assets/apps/sugarcompress/icon.webp" width="56" height="56" alt="">
-            <div>
-              <h3 class="app-row-title"><a href="https://sugarmount21.com/en/apps/image-compress/">Compress Image</a></h3>
-              <p class="status"><span class="badge badge--live">Google Play</span> <span class="brandline">SugarCompress</span></p>
-              <p class="tagline">Shrinks photos under a size limit, like 100 KB or 500 KB.</p>
-              <ul class="related-links">
-                <li><a href="https://sugarmount21.com/en/apps/image-compress/id-photo-size/">Resize an ID photo for Korean application uploads</a></li>
-                <li><a href="https://sugarmount21.com/en/apps/image-compress/photo-under-100kb/">Compress a photo to under 100 KB on Android</a></li>
-              </ul>
-              <p class="actions"><a class="button button--s play-badge" href="https://play.google.com/store/apps/details?id=com.sugarmount.sugarcompress&amp;referrer=utm_source%3Dsugarmount21.com%26utm_medium%3Dhub%26utm_campaign%3Dsugarcompress&amp;hl=en" rel="noopener">Get Compress Image on Google Play</a></p>
-              <p class="links"><a href="https://sugarmount21.com/en/privacy/image-compress/">Compress Image privacy policy</a></p>
-            </div>
-          </li>
-          <li class="app-row" style="--sds-vt:app-sugarflip">
-            <img class="app-icon" src="https://sugarmount21.com/assets/apps/sugarflip/icon.webp" width="56" height="56" alt="">
-            <div>
-              <h3 class="app-row-title"><a href="https://sugarmount21.com/en/apps/image-flip/">Flip &amp; Rotate Image</a></h3>
-              <p class="status"><span class="badge badge--live">Google Play</span> <span class="brandline">SugarFlip</span></p>
-              <p class="tagline">Flip and rotate photos, saved as new files.</p>
-              <ul class="related-links">
-                <li><a href="https://sugarmount21.com/en/apps/image-flip/unmirror-selfie/">Unmirror a selfie on a Samsung Galaxy phone</a></li>
-              </ul>
-              <p class="actions"><a class="button button--s play-badge" href="https://play.google.com/store/apps/details?id=com.sugarmount.sugarflip&amp;referrer=utm_source%3Dsugarmount21.com%26utm_medium%3Dhub%26utm_campaign%3Dsugarflip&amp;hl=en" rel="noopener">Get Flip &amp; Rotate Image on Google Play</a></p>
-              <p class="links"><a href="https://sugarmount21.com/en/privacy/image-flip/">Flip &amp; Rotate Image privacy policy</a></p>
-            </div>
-          </li>
-          <li class="app-row" style="--sds-vt:app-sugarconvert">
-            <img class="app-icon" src="https://sugarmount21.com/assets/apps/sugarconvert/icon.webp" width="56" height="56" alt="">
-            <div>
-              <h3 class="app-row-title"><a href="https://sugarmount21.com/en/apps/image-convert/">Convert Image JPG PNG WEBP</a></h3>
-              <p class="status"><span class="badge badge--live">Google Play</span> <span class="brandline">SugarConvert</span></p>
-              <p class="tagline">HEIC, PNG and WebP to JPG and more, in batches.</p>
-              <ul class="related-links">
-                <li><a href="https://sugarmount21.com/en/apps/image-convert/heic-to-jpg/">Convert HEIC to JPG on a Samsung Galaxy phone</a></li>
-                <li><a href="https://sugarmount21.com/en/apps/image-convert/png-to-jpg/">PNG to JPG on Android with a white background</a></li>
-              </ul>
-              <p class="actions"><a class="button button--s play-badge" href="https://play.google.com/store/apps/details?id=com.sugarmount.sugarconvert&amp;referrer=utm_source%3Dsugarmount21.com%26utm_medium%3Dhub%26utm_campaign%3Dsugarconvert&amp;hl=en" rel="noopener">Get Convert Image JPG PNG WEBP on Google Play</a></p>
-              <p class="links"><a href="https://sugarmount21.com/en/privacy/image-convert/">Convert Image JPG PNG WEBP privacy policy</a></p>
-            </div>
-          </li>
-      </ul>
-    </section>
-    <section class="group" id="document" aria-labelledby="document-h">
-      <h2 class="group-title" id="document-h">Documents &amp; text</h2>
-      <ul class="app-rows">
-          <li class="app-row" style="--sds-vt:app-sugarspeller">
-            <img class="app-icon" src="https://sugarmount21.com/assets/apps/sugarspeller/icon.webp" width="56" height="56" alt="">
-            <div>
-              <h3 class="app-row-title"><a href="https://sugarmount21.com/en/apps/sugarspeller/">SugarSpeller</a></h3>
-              <p class="status"><span class="badge badge--live">Google Play</span> <span class="brandline">Hangul Checker</span></p>
-              <p class="tagline">Fixes Korean spelling and spacing in one pass, from pasted or shared text.</p>
-              <ul class="related-links">
-                <li><a href="https://sugarmount21.com/en/apps/sugarspeller/long-text-check/">Spell-check long Korean text on Android</a></li>
-              </ul>
-              <p class="actions"><a class="button button--s play-badge" href="https://play.google.com/store/apps/details?id=com.sugarmount.sugarspeller&amp;referrer=utm_source%3Dsugarmount21.com%26utm_medium%3Dhub%26utm_campaign%3Dsugarspeller&amp;hl=en" rel="noopener">Get SugarSpeller on Google Play</a></p>
-              <p class="links"><a href="https://sugarmount21.com/en/privacy/sugarspeller/">SugarSpeller privacy policy</a></p>
-            </div>
-          </li>
-          <li class="app-row" style="--sds-vt:app-sugarclip">
-            <img class="app-icon" src="https://sugarmount21.com/assets/apps/sugarclip/icon.webp" width="56" height="56" alt="">
-            <div>
-              <h3 class="app-row-title"><a href="https://sugarmount21.com/en/apps/sugarclip/">SugarClip</a></h3>
-              <p class="status"><span class="badge badge--live">Google Play</span></p>
-              <p class="tagline">Copy text and it goes to your note app, and into your clip history.</p>
-              <p class="actions"><a class="button button--s play-badge" href="https://play.google.com/store/apps/details?id=com.sugarmount.sugarclip&amp;referrer=utm_source%3Dsugarmount21.com%26utm_medium%3Dhub%26utm_campaign%3Dsugarclip&amp;hl=en" rel="noopener">Get SugarClip on Google Play</a></p>
-              <p class="links"><a href="https://sugarmount21.com/en/privacy/sugarclip/">SugarClip privacy policy</a></p>
-            </div>
-          </li>
-          <li class="app-row" style="--sds-vt:app-sugardoc">
-            <img class="app-icon" src="https://sugarmount21.com/assets/apps/sugardoc/icon.webp" width="56" height="56" alt="">
-            <div>
-              <h3 class="app-row-title"><a href="https://sugarmount21.com/en/apps/doc-viewer/">HWP Viewer SugarDoc</a></h3>
-              <p class="status"><span class="badge badge--live">Google Play</span> <span class="brandline">SugarDoc</span></p>
-              <p class="tagline">Open Korean HWP/HWPX documents and PDFs you receive, and find them again.</p>
-              <ul class="related-links">
-                <li><a href="https://sugarmount21.com/en/apps/doc-viewer/hwp-to-pdf/">Convert an HWP or HWPX file to PDF on Android</a></li>
-                <li><a href="https://sugarmount21.com/en/apps/doc-viewer/hwp-vs-hwpx/">HWP vs HWPX: what differs and how to open both</a></li>
-                <li><a href="https://sugarmount21.com/en/apps/doc-viewer/hwpx-open/">How to open an HWPX or HWP file on Android</a></li>
-              </ul>
-              <p class="actions"><a class="button button--s play-badge" href="https://play.google.com/store/apps/details?id=com.sugarmount.sugardoc&amp;referrer=utm_source%3Dsugarmount21.com%26utm_medium%3Dhub%26utm_campaign%3Dsugardoc&amp;hl=en" rel="noopener">Get HWP Viewer SugarDoc on Google Play</a></p>
-              <p class="links"><a href="https://sugarmount21.com/en/privacy/doc-viewer/">HWP Viewer SugarDoc privacy policy</a></p>
-            </div>
-          </li>
-          <li class="app-row" style="--sds-vt:app-axfamily">
-            <img class="app-icon" src="https://sugarmount21.com/assets/apps/axfamily/icon.webp" width="56" height="56" alt="">
-            <div>
-              <h3 class="app-row-title"><a href="https://sugarmount21.com/en/apps/axfamily/">AXFamily</a></h3>
-              <p class="status"><span class="badge badge--live">Google Play</span></p>
-              <p class="tagline">Your family&#x27;s week, and who&#x27;s on each one</p>
-              <ul class="related-links">
-                <li><a href="https://sugarmount21.com/en/apps/axfamily/family-calendar-sharing/">Share a family calendar and decide who does what</a></li>
-                <li><a href="https://sugarmount21.com/en/apps/axfamily/family-trip/">Plan a trip around naps, then keep photos together</a></li>
-                <li><a href="https://sugarmount21.com/en/apps/axfamily/school-notices/">School notices and class schedules in one calendar</a></li>
-              </ul>
-              <p class="actions"><a class="button button--s play-badge" href="https://play.google.com/store/apps/details?id=com.sugarmount.axfamily&amp;referrer=utm_source%3Dsugarmount21.com%26utm_medium%3Dhub%26utm_campaign%3Daxfamily&amp;hl=en" rel="noopener">Get AXFamily on Google Play</a></p>
-              <p class="links"><a href="https://sugarmount21.com/en/privacy/axfamily/">AXFamily privacy policy</a></p>
-            </div>
-          </li>
-      </ul>
-    </section>
-    <section class="group" id="everyday" aria-labelledby="everyday-h">
-      <h2 class="group-title" id="everyday-h">Everyday</h2>
-      <ul class="app-rows">
-          <li class="app-row" style="--sds-vt:app-sugarcard">
-            <img class="app-icon" src="https://sugarmount21.com/assets/apps/sugarcard/icon.webp" width="56" height="56" alt="">
-            <div>
-              <h3 class="app-row-title"><a href="https://sugarmount21.com/en/apps/sugarcard/">SugarCard</a></h3>
-              <p class="status"><span class="badge badge--live">Google Play</span> <span class="brandline">SaengSaeng Card</span></p>
-              <p class="tagline">Make Lunar New Year, Chuseok and Christmas greeting cards and send them right away.</p>
-              <ul class="related-links">
-                <li><a href="https://sugarmount21.com/en/apps/sugarcard/christmas-greetings/">Korean Christmas greeting card messages</a></li>
-              </ul>
-              <p class="actions"><a class="button button--s play-badge" href="https://play.google.com/store/apps/details?id=com.sugarmount.sugarcard&amp;referrer=utm_source%3Dsugarmount21.com%26utm_medium%3Dhub%26utm_campaign%3Dsugarcard&amp;hl=en" rel="noopener">Get SugarCard on Google Play</a></p>
-              <p class="links"><a href="https://sugarmount21.com/en/privacy/sugarcard/">SugarCard privacy policy</a></p>
-            </div>
-          </li>
-          <li class="app-row" style="--sds-vt:app-trimbox">
-            <img class="app-icon" src="https://sugarmount21.com/assets/apps/trimbox/icon.webp" width="56" height="56" alt="">
-            <div>
-              <h3 class="app-row-title"><a href="https://sugarmount21.com/en/apps/trimbox/">TrimBox</a></h3>
-              <p class="status"><span class="badge badge--live">Google Play</span></p>
-              <p class="tagline">Will your camping gear fit the trunk? Fit it first. Then go.</p>
-              <ul class="related-links">
-                <li><a href="https://sugarmount21.com/en/apps/trimbox/pack-before-you-go/">Pack the car on your phone before you pack the car</a></li>
-                <li><a href="https://sugarmount21.com/en/apps/trimbox/trunk-size/">How much camping gear fits in your trunk?</a></li>
-              </ul>
-              <p class="actions"><a class="button button--s play-badge" href="https://play.google.com/store/apps/details?id=com.sugarmount.trimbox&amp;referrer=utm_source%3Dsugarmount21.com%26utm_medium%3Dhub%26utm_campaign%3Dtrimbox&amp;hl=en" rel="noopener">Get TrimBox on Google Play</a></p>
-              <p class="links"><a href="https://sugarmount21.com/en/privacy/trimbox/">TrimBox privacy policy</a></p>
-            </div>
-          </li>
-      </ul>
-    </section>
-    <section class="group" id="games" aria-labelledby="games-h">
-      <h2 class="group-title" id="games-h">Games</h2>
-      <ul class="app-rows">
-          <li class="app-row" style="--sds-vt:app-arrows">
-            <img class="app-icon" src="https://sugarmount21.com/assets/apps/arrows/icon.webp" width="56" height="56" alt="">
-            <div>
-              <h3 class="app-row-title"><a href="https://sugarmount21.com/en/apps/arrow-knots/">Arrow Knots</a></h3>
-              <p class="status"><span class="badge badge--live">Google Play</span> <span class="brandline">Untangle Puzzle</span></p>
-              <p class="tagline">Slide tangled arrows out one by one and clear the board.</p>
-              <p class="actions"><a class="button button--s play-badge" href="https://play.google.com/store/apps/details?id=com.sugarmount.arrows&amp;referrer=utm_source%3Dsugarmount21.com%26utm_medium%3Dhub%26utm_campaign%3Darrows&amp;hl=en" rel="noopener">Get Arrow Knots on Google Play</a></p>
-              <p class="links"><a href="https://sugarmount21.com/en/privacy/arrow-knots/">Arrow Knots privacy policy</a></p>
-            </div>
-          </li>
-          <li class="app-row" style="--sds-vt:app-blocks">
-            <img class="app-icon" src="https://sugarmount21.com/assets/apps/blocks/icon.webp" width="56" height="56" alt="">
-            <div>
-              <h3 class="app-row-title"><a href="https://sugarmount21.com/en/apps/blocks/">Block Turn</a></h3>
-              <p class="status"><span class="badge badge--live">Google Play</span> <span class="brandline">Daily Block Puzzle</span></p>
-              <p class="tagline">A block puzzle: turn a stuck board around with three set pieces.</p>
-              <p class="actions"><a class="button button--s play-badge" href="https://play.google.com/store/apps/details?id=com.sugarmount.blocks&amp;referrer=utm_source%3Dsugarmount21.com%26utm_medium%3Dhub%26utm_campaign%3Dblocks&amp;hl=en" rel="noopener">Get Block Turn on Google Play</a></p>
-              <p class="links"><a href="https://sugarmount21.com/en/privacy/blocks/">Block Turn privacy policy</a></p>
-            </div>
-          </li>
-      </ul>
-    </section>
-    <section aria-labelledby="soon-h">
-      <h2 id="soon-h">Coming soon</h2>
-      <ul>
-        <li>CarDrawer · One drawer per car. AI files every receipt and flags what&#x27;s missing. · <a href="https://sugarmount21.com/en/privacy/cardrawer/">CarDrawer privacy policy</a></li>
-      </ul>
-    </section>
-    <section aria-labelledby="contact-heading">
-      <h2 id="contact-heading">Contact</h2>
-      <p>If something isn't working or you have a question, send us an email.</p>
-      <p>Email: <a href="mailto:sugarmount21@gmail.com">sugarmount21@gmail.com</a></p>
     </section>]]></description>
     <pubDate>Sun, 18 Oct 2026 09:00:00 +0900</pubDate>
   </item>

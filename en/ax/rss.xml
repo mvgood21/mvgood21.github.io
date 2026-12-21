@@ -6,7 +6,105 @@
   <description>One developer ships Android apps and games on Google Play with Claude Code. Release, build, Korean text and ad problems, with causes, fixes and numbers.</description>
   <language>en</language>
   <atom:link href="https://sugarmount21.com/en/ax/rss.xml" rel="self" type="application/rss+xml"/>
-  <lastBuildDate>Sun, 20 Dec 2026 09:00:00 +0900</lastBuildDate>
+  <lastBuildDate>Tue, 22 Dec 2026 09:00:00 +0900</lastBuildDate>
+  <item>
+    <title>Flutter Impeller jank: the raster cache is off – SugarMount</title>
+    <link>https://sugarmount21.com/en/ax/flutter-impeller-raster-cache-jank/</link>
+    <guid isPermaLink="true">https://sugarmount21.com/en/ax/flutter-impeller-raster-cache-jank/</guid>
+    <description><![CDATA[<section class="hero">
+    <figure class="ax-cover-art"><img src="https://sugarmount21.com/assets/ax/cover/flutter-impeller-raster-cache-jank-en.webp" width="1200" height="900" alt="" fetchpriority="high" decoding="async"></figure>
+      <span class="eyebrow">AX notes · Measurement</span>
+      <h1>Flutter Impeller jank: the raster cache is off</h1>
+      <p class="lead">Claude Code's first fix for our Flutter jank, RepaintBoundary, changed nothing. Removing a fade and keeping the drawings as images cut slow frames from 57% to 5-8%.</p>
+      <p>In <a href="https://sugarmount21.com/en/apps/trimbox/">TrimBox</a>, our trunk-packing app, the car picker is a bottom sheet: tap a brand and you get that brand's cars. On December 13 we measured that transition on a Galaxy S20, and more than half of the frames that reached the screen were slow. Opening and closing the sheet or scrolling the list gave only 4 to 6% slow frames.</p>
+      <p>The Claude Code agent's first fix was <code>RepaintBoundary</code>, a widget that lets Flutter repaint one part of the screen separately from the rest. The numbers stayed where they were. When we counted later, the car drawings weren't being repainted during the transition, so there was nothing for it to save. The remaining cost was most likely in turning the drawings into pixels, and Impeller, Flutter's newer renderer, doesn't keep those pixels for you.</p>
+    </section>
+    <section aria-labelledby="result">
+      <h2 id="result">Four builds, measured the same way</h2>
+      <p>The transition takes 220 ms. We went into a brand and back out three times. A 60 Hz screen refreshes about every 16.7 ms, so those six transitions should produce about 79 frames. The tool sorts the gaps between frames into buckets (16, 33, 50 ms and so on), and we count a frame as slow when its gap lands in the 33 ms bucket or higher. A 33 ms gap means one refresh was missed.</p>
+      <figure><img src="https://sugarmount21.com/assets/ax/flutter-impeller-raster-cache-jank-shot1-en.webp" width="1200" height="630" alt="Bar chart of frames while a brand list opened and closed three times: 28 of 49 slow (57%) originally, 29 of 49 (59%) with RepaintBoundary, 41-42% with an opaque slide, then 8% and 5% once the car drawings were kept as images" loading="lazy"><figcaption>The 16, 33, 50 and 66 ms buckets of the S20 frame-gap histograms in our work log (Dec 13, 2026, release builds). The first two builds were measured once, the last two twice.</figcaption></figure>
+      <p>The original build showed 49 frames. The last one, measured twice, showed 79 and 82. The commit message quotes only the better of those runs, 4 slow frames out of 82.</p>
+    </section>
+    <section aria-labelledby="screen">
+      <h2 id="screen">The car drawings on the cards</h2>
+      <figure><img src="https://sugarmount21.com/assets/ax/flutter-impeller-raster-cache-jank-shot2-en.webp" width="984" height="693" alt="Two screens of the TrimBox car picker, in Korean. Left: the first screen with &quot;my cars&quot; cards and brand tiles. Right: the Hyundai list. Every card has a drawing of a car&#x27;s open trunk on a navy background" loading="lazy"><figcaption>The transition we measured goes from the left screen to the right one. Captured on a Galaxy S21 after the fix (Dec 13, 2026) and cropped at the bottom, so seven of the eight drawings are visible.</figcaption></figure>
+      <p>A <code>CustomPainter</code> draws the car on each card in code: a navy gradient, a blurred shadow under the car, and a blurred glow around the tail lamps. On our S21 screenshots, the two screens show eight of these drawings between them.</p>
+      <p>The original transition stacked both screens, cross-faded them with <code>FadeTransition</code>, and slid them sideways by 12%.</p>
+    </section>
+    <section aria-labelledby="first-guess">
+      <h2 id="first-guess">RepaintBoundary had nothing to save</h2>
+      <p>The agent read the transition code and concluded that <code>SlideTransition</code> has no layer of its own, so every car was being repainted on every frame. It wrapped both screens and each drawing in a <code>RepaintBoundary</code>. The rebuilt app measured 29 slow frames out of 49, one more than before.</p>
+      <p>We checked that conclusion on December 15, while writing this note. In a copy of the code from just before the fix, we put a counter in the drawing's <code>paint()</code> and stepped through the transition 16 ms at a time in a widget test.</p>
+      <pre><code>PAINTS in1  perFrame=[0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+PAINTS out1 perFrame=[0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]</code></pre>
+      <p><code>in1</code> is going into a brand and <code>out1</code> is coming back; each number is the count of <code>paint()</code> calls in that frame. Each drawing was painted once, when its screen appeared, and never again during the movement. Adding the <code>RepaintBoundary</code> widgets gave exactly the same counts. Both screens were scroll views, and Flutter's scroll views and <code>SliverList.builder</code> already come with these boundaries.</p>
+      <p>What <code>paint()</code> produces is a recording of drawing commands. Turning that recording into pixels is separate work, done by the engine. The <a href="https://api.flutter.dev/flutter/widgets/RepaintBoundary-class.html">RepaintBoundary docs</a> say the engine "may choose to pay a one time cost of rasterizing and caching the pixel values of the subtree". That store of finished pixels is the raster cache.</p>
+      <p>On Impeller it is switched off. In the engine source for Flutter 3.35.1, the version this app uses, the base <code>Surface</code> class has the cache on by default, and Impeller's <a href="https://github.com/flutter/flutter/blob/1e9a811bf8e70466596bcf0ea3a8b5adb5f17f7f/engine/src/flutter/shell/gpu/gpu_surface_vulkan_impeller.cc">Vulkan class</a> and OpenGL class both override it:</p>
+      <pre><code>bool GPUSurfaceVulkanImpeller::EnableRasterCache() const {
+  return false;
+}</code></pre>
+      <p>A Flutter engine developer said as much when closing <a href="https://github.com/flutter/flutter/issues/23535#issuecomment-2285259996">issue 23535</a> in August 2024: "Impeller is moving away from full scene or layer based caching." Impeller is the default from Android 10; on Android 9 and lower the same Flutter falls back to the older Skia renderer.</p>
+      <figure class="ax-fig"><img src="https://sugarmount21.com/assets/ax/flutter-impeller-raster-cache-jank-1-en.webp" width="1200" height="543" alt="Comparison of the work behind a moving car drawing. Calls to paint() were already one per drawing, and stay at one with RepaintBoundary. Making pixels is needed every frame: on Skia the engine may cache them, but Impeller&#x27;s raster cache is off" loading="lazy"><figcaption>RepaintBoundary only reduces the work on the left, and that was already down to one call.</figcaption></figure>
+    </section>
+    <section aria-labelledby="fix">
+      <h2 id="fix">Dropping the fade, then keeping the drawings as images</h2>
+      <p>The fade was the second suspect. To blend something at partial opacity, the engine may have to draw it into an offscreen buffer first and then composite it. The agent took the two stacked screens to be such a case and removed the transparency: the car list, painted with the sheet's own background colour, now slides in from the right over the first screen. Frames of 50 ms or more almost disappeared, but 41-42% were still slow.</p>
+      <p>The next suspect was the blur in the car drawings. A drawing of an empty trunk is the same picture for the whole transition, so the app now draws it once at the phone's resolution, keeps the result as an image, and draws that image from then on. Cut down to its skeleton, the code looks like this:</p>
+      <pre><code>var img = _cache.remove(key);            // reinsert as most recent
+if (img == null) {
+  final rec = ui.PictureRecorder();
+  _paintPortrait(Canvas(rec)..scale(scale), size);
+  final pic = rec.endRecording();
+  img = pic.toImageSync((size.width * scale).ceil(), (size.height * scale).ceil());
+  pic.dispose();
+  if (_cache.length &gt;= 48) _cache.remove(_cache.keys.first)?.dispose();
+}
+_cache[key] = img;
+canvas.drawImageRect(img, srcRect, dstRect, Paint()..filterQuality = FilterQuality.medium);</code></pre>
+      <p><code>scale</code> is the device pixel ratio; leave it out and the picture looks blurry. <code>key</code> holds every value that changes the drawing, including the car, the revision of its definition, whether the cabin light is on, the size and the scale. Drawings with luggage in the trunk are never stored. A test on the Sorento checks that the stored picture stays within 2 of 255 colour steps of the direct drawing.</p>
+      <p>A 72x50 drawing at 3x takes about 130 KB, so 48 of that size would use about 6 MB (calculated, not measured).</p>
+    </section>
+    <aside class="ax-cta ax-cta--inline"><p>Running into the same problem? Email us what you are seeing and we will reply. <a href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20Flutter%20Impeller%20jank%3A%20the%20raster%20cache%20is%20off">Email us</a></p></aside>
+    <section aria-labelledby="side-effects">
+      <h2 id="side-effects">Two bugs the new transition introduced</h2>
+      <p>A final review found two problems the commit had caused, and the fix went in 18 minutes after the original commit. The first tap on a brand rebuilt the first screen from scratch, so its scroll position jumped to the top, because the type of widget wrapped around it changed at that moment. And if you touched the screen right after going back, the car list that was still sliding out took the touch and picked a car you hadn't meant to pick.</p>
+      <p>The wrapping widgets now keep the same types in the same order, and neither screen accepts touches during the slide. Neither bug shows up in a frame count, so each got its own widget test.</p>
+    </section>
+    <section aria-labelledby="which">
+      <h2 id="which">Which change removes which cost</h2>
+      <div class="table-wrap"><table><thead><tr><th>Change</th><th>Work it removes</th><th>Work left on Impeller</th><th>Fits when</th></tr></thead><tbody><tr><td><code>RepaintBoundary</code></td><td>Calling <code>paint()</code> again</td><td>Making the pixels again</td><td><code>paint()</code> runs on every frame of the transition</td></tr><tr><td>Opaque slide instead of a fade</td><td>Drawing to an offscreen buffer and blending</td><td>Drawing what's inside the layer</td><td>Two screen-sized layers overlap</td></tr><tr><td>One stored image per drawing (<code>toImageSync</code>)</td><td>Redrawing blurs and gradients</td><td>Image memory, cache keys</td><td>Several small, unchanging drawings animate together</td></tr><tr><td><code>SnapshotWidget</code></td><td>Redrawing the whole wrapped screen</td><td>Content is frozen while it animates</td><td>A whole screen slides or scales for a short time</td></tr></tbody></table></div>
+      <p><code>SnapshotWidget</code> ships with Flutter, and <a href="https://api.flutter.dev/flutter/widgets/SnapshotWidget-class.html">its docs</a> describe it as useful for short animations "that cannot rely on raster caching". Our log has no sign that the agent considered it, and we haven't measured it. If you're fixing this for the first time, try it first: it takes less code. With its default mode it throws if the wrapped screen contains a platform view, such as a map or an ad.</p>
+      <p>The <a href="https://api.flutter.dev/flutter/widgets/Opacity-class.html">Opacity docs</a> recommend <code>FadeTransition</code> over animating <code>Opacity</code> directly. That avoids rebuilding the widget, but the cost of drawing its contents offscreen can remain. Don't store images of something that changes every frame: an <a href="https://github.com/flutter/flutter/issues/193941">issue opened in October</a>, profiled on an iPhone and still open, reports that each <code>toImageSync</code> call allocates a new GPU texture.</p>
+    </section>
+    <section aria-labelledby="measure">
+      <h2 id="measure">How to find the cause in your own app</h2>
+      <ol class="steps"><li><p>Check the renderer. Right after launching the app, run <code>adb logcat -d | grep "Impeller rendering backend"</code>. If a line appears you're on Impeller, and the part in parentheses says Vulkan or OpenGLES. If nothing appears, force-stop the app, launch it again and check once more. On Windows, run the commands in this note from Git Bash.</p></li><li><p>Set the phone's display to 60 Hz and install a release build. At 120 Hz a normal gap is about 8 ms, so the thresholds below change.</p></li><li><p>Turn the recorder on and clear it right before the action, then repeat that one action three times. Our first recording mixed several actions and couldn't tell us which one was slow.</p><pre><code>   adb shell dumpsys SurfaceFlinger --timestats -enable -clear</code></pre></li><li><p>Pull the frame-gap (present2present) histogram for the SurfaceView layer the app draws to. Replace <code>com.example</code> with your package name. Buckets above 102 ms are treated as pauses between actions and left out. The 16 and 17 ms buckets are normal; missed frames start at 33 ms. The last line turns the recorder off.</p><pre><code>   adb shell dumpsys SurfaceFlinger --timestats -dump |
+     awk '/layerName = SurfaceView\[com.example/{f=1} f &amp;&amp; /present2present histogram/{getline; print; exit}' |
+     tr ' ' '\n' | awk -F'ms=' '$1 &lt;= 102 &amp;&amp; $2 &gt; 0'
+   adb shell dumpsys SurfaceFlinger --timestats -disable</code></pre></li><li><p>Once you know the slow action, repeat it in a profile build with the <a href="https://docs.flutter.dev/perf/ui-performance">performance overlay</a> on. Long bars in the top graph, the raster thread, mean the cost is in making pixels. Long bars in the bottom graph, the UI thread, mean it is in building widgets and calling <code>paint()</code>.</p></li><li><p>If it's the raster thread, turn off only the fade and measure, then restore it, turn off only the blur (<code>MaskFilter.blur</code>) and measure again. If the fade makes the big difference, use the second row of the table; if the blur does, use the third. We didn't separate them this way ourselves, so we don't know each one's share.</p></li><li><p>If it's the UI thread, put a counter in <code>paint()</code> before adding a <code>RepaintBoundary</code> and see how often it runs during the transition. If it already runs once, a boundary around that drawing won't save anything on Impeller.</p></li><li><p>Make one change at a time and repeat steps 3 and 4.</p></li></ol>
+      <p>The usual tool, <code>dumpsys gfxinfo</code>, was no use here. It counted 2 frames on the S20 and none on the S21, because Flutter draws to a SurfaceView of its own. In the native app where we chased a <a href="https://sugarmount21.com/en/ax/pdf-scroll-stutter-measure/">PDF scroll stutter</a>, the same command did count frames.</p>
+    </section>
+    <section aria-labelledby="unknown">
+      <h2 id="unknown">What we didn't measure</h2>
+      <ul><li>Step 5 is the step we skipped when we made this fix. We think the raster thread was the slow one, but we're inferring that from the <code>paint()</code> counts, the engine source, and how the numbers moved after each change.</li><li>We didn't save the renderer log from step 1 for these four builds. All 15 TrimBox logs we kept from the same S20 that day say Impeller (Vulkan). We didn't compare against a build with Impeller off.</li><li>There is no build that kept the fade and stored only the drawings, and none of the final version without <code>RepaintBoundary</code>. So we can't say how much of the cost was the fade and how much was the drawings. The build that dropped the fade also changed the slide distance and added an opaque background, so that step's gain may not all come from the transparency.</li><li>Our own filter kept only the 16, 33, 50 and 66 ms buckets, so frames in any other bucket are missing from the numbers above. The command in step 4 fixes that. The first two builds were measured only once.</li><li>The S20 is the only phone measured both before and after. The S21, measured with a different command (<code>SurfaceFlinger --latency</code>) on a build that includes the two bug fixes, had 2 slow gaps out of 78, but we have no earlier number for it.</li><li>The <code>paint()</code> counts and the colour difference come from widget tests on a PC.</li></ul>
+    </section>
+    <p class="note">As of December 15, 2026. TrimBox repository commits and the frame measurements in our work log (December 13, 2026), a widget test run on the code from just before the fix (December 15, 2026), Flutter 3.35.1 framework and engine source, Flutter docs, flutter/flutter issues 23535 and 193941.</p>
+    <p class="muted">This note is written from values SugarMount measured itself; an AI coding agent was used to draft it.</p>
+    <aside class="ax-cta" aria-labelledby="ax-cta-h"><p class="ax-cta-title" id="ax-cta-h">Questions, consulting or collaboration</p><p>Email us with a question about this note, consulting on app development or on adopting AI agents such as Claude Code, or a collaboration idea.</p><p><a class="button" href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20Flutter%20Impeller%20jank%3A%20the%20raster%20cache%20is%20off">Email us</a> <span class="muted">sugarmount21@gmail.com</span> · <a href="https://sugarmount21.com/en/ax/rss.xml">Subscribe via RSS</a></p></aside>
+    <section aria-labelledby="ax-related-heading">
+      <h2 id="ax-related-heading">More AX notes</h2>
+      <ul>
+        <li><a href="https://sugarmount21.com/en/ax/hwpx-octet-stream-intent-filter/">On Android, HWPX can arrive as application/octet-stream: an 18-row intent matrix and the intent filter that fits it</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/android7-java-time-crash/">A launch crash only on Android 7: one java.time call in a shared module and a NewApi lint gate</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/jpeg-target-size-search/">Fitting a JPEG under a file size limit: quality binary search, a predicted long edge, and a final check against the original</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/string-version-compare/">&quot;6.7&quot; &lt; &quot;6.11&quot; is false: comparing Remote Config versions as strings froze content updates</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/integration-review-defects/">Every branch passed its AI review, and the merged code still had 12 defects</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/interstitial-high-ctr-decision/">We kept a 79% AdMob interstitial CTR under watch</a></li>
+      </ul>
+      <p><a href="https://sugarmount21.com/en/ax/topic/android/">All notes on Android development</a> · <a href="https://sugarmount21.com/en/ax/">All AX notes</a></p>
+    </section>]]></description>
+    <pubDate>Tue, 22 Dec 2026 09:00:00 +0900</pubDate>
+  </item>
   <item>
     <title>We kept a 79% AdMob interstitial CTR under watch – SugarMount</title>
     <link>https://sugarmount21.com/en/ax/interstitial-high-ctr-decision/</link>
@@ -92,8 +190,8 @@
         <li><a href="https://sugarmount21.com/en/ax/interstitial-frequency-timeline/">We set interstitial frequency from device timelines, and tutorials don&#x27;t count</a></li>
         <li><a href="https://sugarmount21.com/en/ax/play-staged-rollout-completed/">A 20% staged rollout went out at 100%: Play refused a direct switch from completed back to 20%</a></li>
         <li><a href="https://sugarmount21.com/en/ax/app-open-ad-lifecycle/">AdMob app open ads: requests 2x, impressions flat</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/flutter-impeller-raster-cache-jank/">Flutter Impeller jank: the raster cache is off</a></li>
         <li><a href="https://sugarmount21.com/en/ax/wsl-to-windows-claude-code/">Claude Code on WSL vs native Windows: what changed after the move</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/market-check-before-app/">We built three photo apps before checking the market: this year&#x27;s new apps had a median of 1,166 installs</a></li>
       </ul>
       <p><a href="https://sugarmount21.com/en/ax/topic/store/">All notes on Play Store and monetization</a> · <a href="https://sugarmount21.com/en/ax/">All AX notes</a></p>
     </section>]]></description>
@@ -2671,10 +2769,10 @@ lifecycleScope.launch {
     <section aria-labelledby="ax-related-heading">
       <h2 id="ax-related-heading">More AX notes</h2>
       <ul>
-        <li><a href="https://sugarmount21.com/en/ax/pdf-scroll-stutter-measure/">Android PDF fling stutter that frame stats missed</a></li>
         <li><a href="https://sugarmount21.com/en/ax/hwpx-octet-stream-intent-filter/">On Android, HWPX can arrive as application/octet-stream: an 18-row intent matrix and the intent filter that fits it</a></li>
         <li><a href="https://sugarmount21.com/en/ax/string-version-compare/">&quot;6.7&quot; &lt; &quot;6.11&quot; is false: comparing Remote Config versions as strings froze content updates</a></li>
         <li><a href="https://sugarmount21.com/en/ax/jpeg-target-size-search/">Fitting a JPEG under a file size limit: quality binary search, a predicted long edge, and a final check against the original</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/flutter-impeller-raster-cache-jank/">Flutter Impeller jank: the raster cache is off</a></li>
         <li><a href="https://sugarmount21.com/en/ax/build-measures-contrast/">4.5:1 contrast in the site build: the dark hover pair that failed for 7 of 11 apps</a></li>
         <li><a href="https://sugarmount21.com/en/ax/result-card-tap-through/">Rapid taps and an unlocked Retry button: a 600 ms result-card lock, and the 28 crashes a stress run found next</a></li>
       </ul>
@@ -2934,9 +3032,9 @@ tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(":core
       <h2 id="ax-related-heading">More AX notes</h2>
       <ul>
         <li><a href="https://sugarmount21.com/en/ax/jpeg-target-size-search/">Fitting a JPEG under a file size limit: quality binary search, a predicted long edge, and a final check against the original</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/flutter-impeller-raster-cache-jank/">Flutter Impeller jank: the raster cache is off</a></li>
         <li><a href="https://sugarmount21.com/en/ax/compose-korean-line-break/">Jetpack Compose splits Korean between syllables, but the stacked &#x27;R/u/l/e&#x27; label came from how a Row measures</a></li>
         <li><a href="https://sugarmount21.com/en/ax/hwpx-octet-stream-intent-filter/">On Android, HWPX can arrive as application/octet-stream: an 18-row intent matrix and the intent filter that fits it</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/ndk-16kb-page-blue-tint/">Android 16 KB page size: add the linker flag before you upgrade the NDK (NDK 27 and 29 tinted our photos blue)</a></li>
         <li><a href="https://sugarmount21.com/en/ax/subscription-details-94-percent/">A month of &#x27;temporary error&#x27;: our subscription details screen never waited for products, and 1 of 16 users started checkout</a></li>
         <li><a href="https://sugarmount21.com/en/ax/hwp-hancom-resave-check/">Seven edited HWP files in Hancom&#x27;s Android apps: 7 of 7 opened, and the re-save waited for a human sign-in</a></li>
       </ul>
@@ -3537,123 +3635,6 @@ done</code></pre>
       <p><a href="https://sugarmount21.com/en/ax/">All AX notes</a></p>
     </section>]]></description>
     <pubDate>Sun, 25 Oct 2026 09:00:00 +0900</pubDate>
-  </item>
-  <item>
-    <title>HWP save gate caught a bug, so edit shipped off – SugarMount</title>
-    <link>https://sugarmount21.com/en/ax/hwp-edit-save-gate/</link>
-    <guid isPermaLink="true">https://sugarmount21.com/en/ax/hwp-edit-save-gate/</guid>
-    <description><![CDATA[<section class="hero">
-    <figure class="ax-cover-art"><img src="https://sugarmount21.com/assets/ax/cover/hwp-edit-save-gate-en.webp" width="1200" height="900" alt="" fetchpriority="high" decoding="async"></figure>
-      <span class="eyebrow">AX notes · Incident</span>
-      <h1>We built an edit feature and shipped it switched off: the HWP save gate that caught a form-field bug</h1>
-      <p class="lead">The pre-save gate blocked both form-field saves, so we shipped 1.1.0 with editing switched off by a build flag and turned it on nine days later in 1.3.0, without form fields.</p>
-    <p class="note ax-series-line"><a href="https://sugarmount21.com/en/ax/series/sugardoc-build/">Building the SugarDoc HWP viewer</a> 6/8</p>
-      <p>If you build a feature that edits and saves documents and your pre-save check keeps rejecting the output, cutting the feature's scope is safer than loosening the check. Every time someone filled a form field in an HWP document and saved it in <a href="https://sugarmount21.com/en/apps/doc-viewer/">HWP Viewer SugarDoc</a>, the pre-save gate refused the save. On October 9, 2026, an end-to-end run on a Galaxy S20 showed it on both form-field test documents. The record diff showed the engine rewriting paragraphs the user never edited. That day we shipped 1.1.0 to the internal track with editing turned off by a build flag, and nine days later 1.3.0 turned it on without form fields. Measured again in December, the rewritten paragraphs were not what blocked the save (<a href="https://sugarmount21.com/en/ax/hwp-edit-save-gate/#next">correction and new numbers</a>).</p>
-    </section>
-    <section aria-labelledby="what-gate-saw">
-      <h2 id="what-gate-saw">Filling a field made rhwp rewrite paragraphs nobody edited</h2>
-      <p>HWP is the file format of the Hangul word processor. SugarDoc edits it by running the open-source rhwp 0.8.6 engine in a WebView, and it only ever writes the result to a new file; the received original is never written. Before saving, a Kotlin verifier compares the exported bytes with the original, record by record. The set of changed paragraphs must equal the set of paragraphs the user edited.</p>
-      <p>Replaying the same edit on a PC and diffing the records showed three changes. In the filled field's control header record (CTRL_HEADER, tag 71), one attribute byte went from 0x00 to 0x80. The paragraph's line layout record (tag 69) disappeared. Third, field-end character ids were rewritten in other paragraphs the user never touched (<code>clk</code>+0x0109 became <code>%clk</code>+0). The gate's reason was <code>PARAGRAPHS control record tag 71 changed</code>. (The device runs typed with adb <code>input text</code>, so the markers were ASCII strings like <code>ZQ…</code>; Korean input was not checked.)</p>
-      <p>On screen the filled text looked fine. This note first said the third change was what blocked the save. That was wrong. The attribute byte blocked it, and with only that byte allowed, 6 of 7 body fields pass. We also corrected the byte's original value, first printed as 0x01, to 0x00.</p>
-    </section>
-    <section aria-labelledby="engine-verify">
-      <h2 id="engine-verify">The first plan trusted the engine's verify function, which only counts pages</h2>
-      <p>The product spec's line for editing said: save only if <code>exportHwpVerify</code> passes. The edit spike broke that assumption. The function compares page counts and nothing else. It returned <code>"recovered":true</code> when an old HWP3 document lost content and when a distribution-protected document silently lost its protection. Its loss report (<code>contentLoss</code>) said zero in every case.</p>
-      <p>So we wrote our own verifier. The core of the paragraph verdict, condensed from the repository code:</p>
-      <pre><code>// HwpExportVerifier, per section (condensed from the repo)
-paragraph key = (section, paragraph index[, table control / cell / cell paragraph path])
-original and result paragraph counts differ        → GATE_PARAGRAPHS
-for each pair a (original), b (result) at the same position:
-    key or nesting level differs                    → fail
-    control record differs outside the allow-list   → "control record tag N changed"
-    all paragraph records identical                 → next
-    a.key in edited paragraphs (ops)                → add to changed, run edited-paragraph checks
-    within the edited section's re-serialization allow-list → next
-    otherwise                                       → "unedited paragraph changed"
-edited paragraphs - changed is not empty            → fail
-// EditWiringTest (1.1.0): release builds ship with edit off
-if (!BuildConfig.DEBUG) assertEquals(false, BuildConfig.FLAG_EDIT)</code></pre>
-      <p>The allow-list came from round trips with no edits at all. One document differed in 43 LIST_HEADER (tag 72) records even when nothing was edited.</p>
-      <p>One of our own assumptions was wrong too. The first size check rejected results under half the original size. Fifteen unedited saves came out at 0.05 to 0.48 times the original with identical records and images; the engine had simply dropped empty sectors in Hancom-written files. We removed the lower bound. The check is cheap: saving one edit to a 77-page document took 3.6 s on the S20 (4.9 s in a fresh process) and 5.1 s on the S21, against a 10 s limit.</p>
-    </section>
-    <section aria-labelledby="corpus-gap">
-      <h2 id="corpus-gap">None of the 2,899 corpus edits filled a form field</h2>
-      <p>Before the device run, the PC corpus looked good. In a corpus of 164 HWP5 documents, twenty random edits on each editable document passed 2,662 of 2,899 times, and no passing result hid a difference outside the allow-list. The corpus generator was a script the agent wrote alongside the edit feature, and it produced only two kinds of edit: body text runs and table cell text. The E2E report put it plainly: the edit corpus (random run edits) had no field fills, so it missed this.</p>
-      <figure class="ax-fig"><img src="https://sugarmount21.com/assets/ax/hwp-edit-save-gate-1-en.webp" width="1200" height="588" alt="Bar chart: of 2,899 random edits on the HWP5 corpus, 2,662 passed, 237 were blocked, and none filled a form field." loading="lazy"><figcaption>The corpus ran 2,899 edits and never once filled a form field.</figcaption></figure>
-      <p>The agent that ran the edit spike had recommended "filling body form fields" as part of the scope, because the <code>setFieldValue</code> API existed and filled values survived a save on a PC. The device run reversed that recommendation, 2 failures out of 2.</p>
-      <p>The same hole showed up again. In the E2E before 1.3.0, typing into an empty paragraph with no controls always failed with <code>GATE_CONTROLS</code>, at all 7 empty paragraphs of one document. Empty paragraphs have no text runs, so random run edits could never pick them. Both times the generator picked edit positions from the text runs the engine rendered, not from the list of edit kinds the UI offers.</p>
-    </section>
-    <aside class="ax-cta ax-cta--inline"><p>Running into the same problem? Email us what you are seeing and we will reply. <a href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20We%20built%20an%20edit%20feature%20and%20shipped%20it%20switched%20off%3A%20the%20HWP%20save%20gate%20that%20caught%20a%20form-field%20bug">Email us</a></p></aside>
-    <section aria-labelledby="flag-off">
-      <h2 id="flag-off">We shrank the feature instead of widening the gate</h2>
-      <p>Do not ship a feature the gate blocks by loosening the gate. Cut the scope, or ship it behind a flag that is off. For the blocked form fields we had three options:</p>
-      <ul>
-        <li>Allow the three changes. We read the third one as breaking the rule that changed paragraphs equal edited paragraphs and moved this to a later release. Only in December did we check that the gate already allowed the third change.</li>
-        <li>Patch the engine. rhwp is pinned to 0.8.6 by hash, and the design note says to normalize in the comparison, not in rhwp.</li>
-        <li>Block the field. Tapping a field shows "This form field can't be filled in yet." instead of the edit sheet, and the event <code>doc_edit_blocked reason=field</code> was meant to count demand (<a href="https://sugarmount21.com/en/ax/hwp-edit-save-gate/#next">why it could not</a>). We took this one.</li>
-      </ul>
-      <p>Blocking fields did not make edit ready. Three decisions were still open: whether free users see the menu item, the price of Pro with editing, and whether Hancom Office, the suite that makes HWP, opens our files. Finding an edit target with TalkBack was not built yet either. Holding the small items (source-app chip, hiding other apps' overlays, a low-storage banner) until edit was ready was rejected too: the design document estimated about 3 days for those small items against about 19 days for edit.</p>
-      <p>That left <code>flagEdit=false</code> in the build config. With it off, the overflow menu has no Edit item, there is no edit mode, and the Pro panel drops its edit line. A test pins the release value to false, and all 12 new guard rows failed on a tree copy with the guard deleted (the method is in <a href="https://sugarmount21.com/en/ax/guard-removal-test/">Catch fake AI-written tests by deleting their guards</a>). 1.1.0 passed 446 release unit tests and went to the internal track on October 9. Minified release builds on the S20 and S21 had no Edit item.</p>
-      <p>On October 18 the operator picked the three open answers: free users see Edit with a Pro badge, the price stays, and the agent checks Hancom compatibility on the S21. That evening one commit (39 files) set <code>flagEdit=true</code>. All 1,254 unit tests passed with no failures, and the same commit added one automatic retry when the gate fails: reopen the original, replay the edits, check again.</p>
-      <p>A person was needed in two places. Re-saving in Hancom Docs needs an account login, and the agent's rules forbid entering passwords, so the two files were checked only after the operator signed in on the S21 and turned on file access. TalkBack double-tap could not be automated because adb taps bypass TalkBack, so the operator tried it by hand.</p>
-    </section>
-    <section aria-labelledby="limits">
-      <h2 id="limits">When this approach does not fit</h2>
-      <p>Without a parser that reads the output independently of the engine, there is nothing to compare records with. SugarDoc already had an HWP container parser from the viewer; the record verifier was new.</p>
-      <p>If the engine changes files even when nothing is edited, the gate blocks the whole feature, not one defect. For HWPX, 0 of 34 unedited round trips passed (rhwp dropped image references and some attributes), so HWPX editing was cut entirely. In the corpus, 8.2% of HWP5 edits were blocked, concentrated in 12 documents where the engine dropped paragraphs or reordered controls; how many of those were not real damage was never sorted out. The single retry added in 1.3.0 targets something else: failures left by undo and snapshot state, recovered by reopening the original. How often it helps has not been counted yet.</p>
-      <p>Matching structure does not prove another app will open the file. Before release we only saw the 7 output files open in Hancom Office Viewer, which cannot save; the Hancom Docs re-save was checked after the production release, for 2 files. A release build cannot turn on Pro, so "flag off plus a Pro user" was never seen on a device and is covered by tests only. The disabled edit code and strings still ship in the APK.</p>
-    </section>
-    <section aria-labelledby="checklist">
-      <h2 id="checklist">A save-gate checklist for features that write files</h2>
-      <ol>
-        <li>Test the engine's own verify function first. Feed it inputs that lose data (old formats, protected files) and see whether it reports failure.</li>
-        <li>Measure no-edit round trips across the whole corpus before anything else, and allow only the differences found there. Check "obvious" limits such as size ratios at this step.</li>
-        <li>Make the rule "set of changed units = set of user edits", not "no more than the number of edits".</li>
-        <li>Generate the corpus from the list of edit kinds the UI offers, and add a test that each kind appears at least once.</li>
-        <li>Run device E2E for each edit kind on real form documents, and set and measure a save-time limit on the largest document.</li>
-        <li>When the gate blocks, reproduce it on a PC with a record diff, then block that edit's entry point instead of widening the gate. To name the cause, allow only that item in a copy and see what fails next.</li>
-        <li>Ship anything still blocked behind a build flag, pin the release value and "no menu, no entry point" with tests, and delete the guard once to watch those tests fail.</li>
-        <li>Before using a "blocked" event to measure demand, check that reports can split it by reason and which screens a user must pass before it fires.</li>
-        <li>When turning it on, change the flag line and the pinned test in the same commit.</li>
-      </ol>
-    </section>
-    <section aria-labelledby="next">
-      <h2 id="next">Update (checked December 19): demand could not be counted, and the cause was different</h2>
-      <p>We meant to decide on form fields from the number of <code>reason=field</code> events. The December operations log shows no custom dimension registered in GA4, so the event cannot be split by reason. The count would have been low anyway. Only Pro users enter edit mode, so taps by free users never reach it, and a field inside a table cell is mostly logged as <code>cell</code>, never <code>field</code>.</p>
-      <p>Of 17 files from 14 Korean government press releases already on the PC, 16 held 222 form fields, every one inside a table cell. So we filled fields one at a time, saved each result, and ran the app's own gate code over the files. The app does not edit HWPX, so only the 67 fields in the 4 HWP files were tested.</p>
-      <div class="table-wrap"><table>
-        <thead><tr><th>Fields filled</th><th>rhwp 0.8.6 (in the app)</th><th>rhwp 0.8.7</th></tr></thead>
-        <tbody>
-          <tr><td>7 in body text, 2 test documents</td><td>0 passed</td><td>0 passed</td></tr>
-          <tr><td>67 in table cells, 4 HWP press releases</td><td>fill call failed on all 67</td><td><strong>59 passed</strong>, 8 blocked</td></tr>
-        </tbody>
-      </table></div>
-      <p>The attribute byte is what blocked the 7 body fields. The HWP 5.0 specification describes the bit that changed as "whether the field content has been modified", so it is not damage. Field-end ids in untouched paragraphs are also rewritten by a plain text edit, and the gate has allowed that since October. With only that byte allowed in a test copy, 6 passed. The seventh failed on a different fault, two character-shape entries starting at the same position. The gate stops at its first failure, so in October this one stayed hidden.</p>
-      <p>On the 8 blocked table cells the gate was right. Each of these documents has two pairs of fields sharing an id, and filling the later field put the text in the earlier one. Reading back by the same id returns the new text, so a read-back check misses it. Duplicate ids appeared in 15 of the 16 files with fields.</p>
-      <p>If we reopen this, table cells come before body text. It needs rhwp 0.8.7, a block on fields that share an id, and a fresh run of the edit corpus. Body fields would need that byte allowed in the edited paragraph only, after the character-shape fault is fixed. The latest version, 0.9.2, adds a new stream to the file, and the current gate rejected every edited save we tried with it. The app is still on 0.8.6 with form fields blocked.</p>
-      <p>These documents come from one press-release site; application forms may differ. Re-saving the other 5 output files in Hancom, and the desktop Hangul word processor, are still open. Speed of the newer engines is in <a href="https://sugarmount21.com/en/ax/hwp-viewer-rhwp-webview/">Building an Android HWP viewer: rhwp in a WebView, measured on 222 documents</a>.</p>
-    </section>
-    <aside class="ax-cta" aria-labelledby="ax-cta-h"><p class="ax-cta-title" id="ax-cta-h">Questions, consulting or collaboration</p><p>Email us with a question about this note, consulting on app development or on adopting AI agents such as Claude Code, or a collaboration idea.</p><p><a class="button" href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20We%20built%20an%20edit%20feature%20and%20shipped%20it%20switched%20off%3A%20the%20HWP%20save%20gate%20that%20caught%20a%20form-field%20bug">Email us</a> <span class="muted">sugarmount21@gmail.com</span> · <a href="https://sugarmount21.com/en/ax/rss.xml">Subscribe via RSS</a></p></aside>
-    <nav class="box ax-series-box" aria-label="Series contents"><p><strong><a href="https://sugarmount21.com/en/ax/series/sugardoc-build/">Building the SugarDoc HWP viewer: all 8 parts</a></strong></p><ol><li value="5"><a href="https://sugarmount21.com/en/ax/pdf-save-back-seven-points/">We pressed BACK at seven moments before shipping one &#x27;Save as PDF&#x27; button</a></li><li value="7"><a href="https://sugarmount21.com/en/ax/hwp-hancom-resave-check/">Seven edited HWP files in Hancom&#x27;s Android apps: 7 of 7 opened, and the re-save waited for a human sign-in</a></li></ol></nav>
-    <section aria-labelledby="faq">
-      <h2 id="faq">FAQ</h2>
-      <div class="faq">
-        <details><summary>Can editing an HWP file in an Android app corrupt it?</summary><div><p>SugarDoc compares the result with the original record by record before saving and refuses to save if anything outside the edited paragraphs changed in a way its allow-list does not cover. It never writes the received original; edits always go to a new file. Re-saving edited files in Hancom Docs was checked with two files on October 18, 2026.</p></div></details>
-        <details><summary>Can SugarDoc fill in HWP form fields?</summary><div><p>Not as of December 19, 2026 (version 1.3.4). The app edits body text and table cell text in HWP 5 documents; tapping a form field shows a notice that it cannot be filled yet. HWPX documents cannot be edited yet either.</p></div></details>
-        <details><summary>How do you prove a feature flag really hides a feature in the release build?</summary><div><p>Pin the release value with a test, add tests that the menu item and entry points are absent, then delete the guard and confirm those tests fail. SugarDoc also installed minified release builds on an S20 and an S21 and checked by eye that the Edit item was missing.</p></div></details>
-      </div>
-    </section>
-    <p class="note">Sources: the SugarDoc repository's device E2E report (2026-10-09), the 1.1.0 and 1.3.0 release records, the save-gate section of the design document and the git history (as of December 19); a PC run of the app's gate code over files saved with rhwp 0.8.6, 0.8.7 and 0.9.2 (2026-12-19, preview check off); the field attribute table in the HWP 5.0 file format specification.</p>
-    <p class="muted">This note is written from values SugarMount measured itself; an AI coding agent was used to draft it.</p>
-    <section aria-labelledby="ax-related-heading">
-      <h2 id="ax-related-heading">More AX notes</h2>
-      <ul>
-        <li><a href="https://sugarmount21.com/en/ax/interstitial-frequency-timeline/">We set interstitial frequency from device timelines, and tutorials don&#x27;t count</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/ndk-16kb-page-blue-tint/">Android 16 KB page size: add the linker flag before you upgrade the NDK (NDK 27 and 29 tinted our photos blue)</a></li>
-      </ul>
-      <p><a href="https://sugarmount21.com/en/ax/">All AX notes</a></p>
-    </section>]]></description>
-    <pubDate>Sat, 24 Oct 2026 09:00:00 +0900</pubDate>
   </item>
 </channel>
 </rss>
