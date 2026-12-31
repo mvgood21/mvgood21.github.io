@@ -6,7 +6,103 @@
   <description>One developer ships Android apps and games on Google Play with Claude Code. Release, build, Korean text and ad problems, with causes, fixes and numbers.</description>
   <language>en</language>
   <atom:link href="https://sugarmount21.com/en/ax/rss.xml" rel="self" type="application/rss+xml"/>
-  <lastBuildDate>Tue, 29 Dec 2026 09:00:00 +0900</lastBuildDate>
+  <lastBuildDate>Fri, 01 Jan 2027 09:00:00 +0900</lastBuildDate>
+  <item>
+    <title>In-app review not showing, and when to ask – SugarMount</title>
+    <link>https://sugarmount21.com/en/ax/in-app-review-when-to-ask/</link>
+    <guid isPermaLink="true">https://sugarmount21.com/en/ax/in-app-review-when-to-ask/</guid>
+    <description><![CDATA[<section class="hero">
+    <figure class="ax-cover-art"><img src="https://sugarmount21.com/assets/ax/cover/in-app-review-when-to-ask-en.webp" width="1200" height="900" alt="" fetchpriority="high" decoding="async"></figure>
+      <span class="eyebrow">AX notes · How-to</span>
+      <h1>In-app review not showing, and when to ask</h1>
+      <p class="lead">Few people reopen TrimBox, so it asks for a rating right after a finished task instead of on day N. Two weeks brought 13 requests, and the API can't say how many dialogs appeared.</p>
+      <p>On December 10, three weeks after launch, our app had no ratings and no reviews on Google Play. <a href="https://sugarmount21.com/en/apps/trimbox/">TrimBox</a> lets people test whether their gear fits in a car trunk. The only way to leave a rating from inside the app was a link on the About screen. The operator asked for a rating prompt, with one condition: ask when the user is pleased, not at some random point.</p>
+      <p>Google Play's in-app review dialog lets people rate an app without leaving it. It can also fail to appear, and it doesn't tell the app when that happens. Play limits how often one person can be shown the dialog, too (a quota). So we had to settle the timing first, and the usual answers, "after a few days" or "on the Nth launch", describe a visit most TrimBox users never make.</p>
+    </section>
+    <section aria-labelledby="scene">
+      <h2 id="scene">The dialog after the second load that fit</h2>
+      <p>That night we put a release build with test ads on a Galaxy S20 and packed a virtual trunk. Tapping "Will it fit?" runs a check, and a result sheet slides up from the bottom. Nine items produced the first "everything fits", and closing the sheet did nothing. We added a tent, got a second result, closed the sheet, and the rating dialog slid up. After "Not now" we went to 11 items and a third result. The app stayed quiet.</p>
+      <figure><img src="https://sugarmount21.com/assets/ax/in-app-review-when-to-ask-shot1-en.webp" width="1200" height="1142" alt="Galaxy S20 screen in Korean: the Google Play rating dialog sits over a car trunk loaded with 10 items, the account name is covered by a grey rectangle, and three numbered notes and one log line are on the right" loading="lazy"><figcaption>The real dialog in TrimBox 1.2.1 (Galaxy S20, Android 13, 2026-12-10, Korean UI). The account name and photo are masked.</figcaption></figure>
+      <p>We know it appeared because we were looking at the phone. The app doesn't. A comment in the sample code of the <a href="https://developer.android.com/guide/playcore/in-app-review/kotlin-java">integration guide</a> says: "The API doesn't indicate whether the user reviewed or not, or even whether the review dialog was shown." The completion callback of <code>launchReviewFlow</code>, the call that opens the dialog, only means the flow has ended.</p>
+      <p>TrimBox and our document viewer, covered below, therefore both record an ask before making that call, whatever Play does with it. Some of those asks may have shown nothing, and we have no way to pick them out.</p>
+    </section>
+    <section aria-labelledby="not-showing">
+      <h2 id="not-showing">What to check when no dialog shows</h2>
+      <p>A Stack Overflow question about <a href="https://stackoverflow.com/questions/63286540">the review activity not showing</a> has 67,000 views, and <a href="https://stackoverflow.com/questions/63609034">another</a> describes a success result with no dialog. The success your code receives can't settle it, so read the log and the phone's screen together.</p>
+      <ol class="steps"><li><p>Log two places: the success or failure (timeouts included) of <code>requestReviewFlow</code>, which prepares the dialog, and the line right before <code>launchReviewFlow</code>. With neither in the log, your own conditions stopped the request. With only a failed preparation, Play never handed you a dialog. With a successful preparation but no launch line, your own conditions stopped it in between.</p></li><li><p>If the launch line is there, watch the phone and check the name of the top activity right away. <code>InAppReviewActivity</code> is the rating dialog. The first question above describes it appearing and closing at once, so the name alone doesn't prove anyone saw it.</p><pre><code>   adb shell dumpsys activity activities | grep topResumedActivity</code></pre></li><li><p>Check whether the build uses <code>FakeReviewManager</code>. Google's fake returns success and draws nothing.</p></li><li><p>Compare the application ID and the account with the table on <a href="https://developer.android.com/guide/playcore/in-app-review/test">Google's testing page</a> (read December 25). The ID has to be available in at least the internal testing track. The Play Store's primary account must have downloaded the app and must not have reviewed it yet.</p></li><li><p>If all of that holds, suspect the quota. Calls less than a month apart might not display a dialog, and the exact value isn't published. The quota isn't enforced for apps downloaded from the internal test track, so repeat the check there.</p></li></ol>
+    </section>
+    <section aria-labelledby="sideload">
+      <h2 id="sideload">A build installed from a PC can show the real dialog</h2>
+      <p>If you run automated taps, give that build the fake (<code>FakeReviewManager</code>). The S20 build above was sideloaded, meaning installed straight from a PC and not through the store, and the real dialog appeared anyway. Minutes earlier we had run 3,000 random screen events on that same build. Had those taps landed on a star and then on Submit, a public rating from the developer's account would have been the result.</p>
+      <p>Once the S20 had shown the real dialog, the Claude Code agent switched builds that use test ads (<code>TEST_ADS</code>) to the fake:</p>
+      <pre><code>private val manager: ReviewManager =
+    if (BuildConfig.TEST_ADS) FakeReviewManager(activity.applicationContext)
+    else ReviewManagerFactory.create(activity.applicationContext)</code></pre>
+      <p>A few hours later, another app's release record, also written by an agent, said that Play doesn't show the dialog on sideloaded installs. That contradicts what we saw on the S20. Google's testing page allows locally deployed builds once a tester's account has downloaded the app from the internal test track. Whether the S20's account met that condition isn't in our records. We have also had <a href="https://sugarmount21.com/en/ax/e2e-agent-real-ad-click/">an automated run tap a real ad</a>.</p>
+    </section>
+    <section aria-labelledby="why-not-days">
+      <h2 id="why-not-days">Why "day N" isn't one of the conditions</h2>
+      <p><a href="https://developer.android.com/guide/playcore/in-app-review">Google's guidelines</a> say to ask once someone has experienced enough of the app to give useful feedback. Days and launches are an easy stand-in for "enough". For TrimBox we checked four weeks of Google Analytics (GA4) data first.</p>
+      <div class="table-wrap"><table><thead><tr><th>2026-11-12 to 12-09</th><th>Value</th></tr></thead><tbody><tr><td>Users</td><td>152</td></tr><tr><td>Sessions per user</td><td>1.27</td></tr><tr><td>Users who ran a "Will it fit?" check</td><td>92, 3.54 checks each on average</td></tr><tr><td>Users who uninstalled</td><td>67</td></tr></tbody></table></div>
+      <p>Most people open this app about once, so we decided to look for "enough" inside a single visit. Those who ran a check ran more than three on average, so we chose to count successful checks. If your app has numbers like these, don't start with a day-count condition: it leaves out most of the people you could ask.</p>
+    </section>
+    <aside class="ax-cta ax-cta--inline"><p>Running into the same problem? Email us what you are seeing and we will reply. <a href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20In-app%20review%20not%20showing%2C%20and%20when%20to%20ask">Email us</a></p></aside>
+    <section aria-labelledby="moments">
+      <h2 id="moments">Each app has its own finished moment</h2>
+      <p>Our document viewer <a href="https://sugarmount21.com/en/apps/doc-viewer/">SugarDoc</a> already had a rating prompt. From the second visit on, it asked when the user returned from a document to the app's home screen, once per install. Most visits, though, start from an attachment in a chat or mail app, and Back returns there. Those visits never touch the home screen, so we concluded the request almost never went out (we have no measured share). On December 11 we added the moment of leaving a document that another app opened.</p>
+      <div class="table-wrap"><table><thead><tr><th>Decision</th><th>TrimBox</th><th>SugarDoc, opened from another app</th><th>SugarDoc, home screen</th></tr></thead><tbody><tr><td>When to ask</td><td>Four moments after a success</td><td>Leaving after 10 seconds or more</td><td>Coming back from a document</td></tr><tr><td>Experience needed first</td><td>One or two successes</td><td>Second visit or later</td><td>Second visit or later</td></tr><tr><td>Preparing the dialog</td><td>After the moment, within 3 seconds</td><td>While the document is being read, used within 10 minutes</td><td>After the return</td></tr><tr><td>Asking again</td><td>After 60 days</td><td>After 90 days, 3 times in total</td><td>Shares the count on the left</td></tr></tbody></table></div>
+      <p>TrimBox asks when someone closes a successful result, finishes the loading guide, saves a layout, or saves the result image (the card), and only while everything on screen fits. Closing a result takes two successes. We read the other three as an extra step people take with a result they want to keep, so one is enough there. Loads of fewer than three items don't count, and neither does a repeat of the same load in the same car. SugarDoc's 10 seconds filters out files opened by mistake.</p>
+      <p>SugarDoc moved from one ask per install to one every 90 days because that single ask may have shown nothing. Two successes, 10 seconds and 60 days are values we chose. We haven't tested them against others.</p>
+    </section>
+    <section aria-labelledby="pick">
+      <h2 id="pick">Picking the moment in your own app</h2>
+      <p>To find the moment in your own app, start from how people use it. The first two rows are our rules. The last two are advice we haven't tried.</p>
+      <div class="table-wrap"><table><thead><tr><th>How the app is used</th><th>When to ask</th><th>Condition to add</th></tr></thead><tbody><tr><td>Opened once and done</td><td>After the user closes a successful result</td><td>A success count, no day count</td></tr><tr><td>Opened briefly from another app</td><td>On the way out, task finished</td><td>Time spent, second visit; never hold up the exit</td></tr><tr><td>Opened every day</td><td>After a finished task</td><td>Only people with several days of use</td></tr><tr><td>No clear finish</td><td>Don't call it</td><td>A store link in Settings</td></tr></tbody></table></div>
+    </section>
+    <section aria-labelledby="drop">
+      <h2 id="drop">A blocked moment is dropped, not queued</h2>
+      <figure class="ax-fig"><img src="https://sugarmount21.com/assets/ax/in-app-review-when-to-ask-1-en.webp" width="1200" height="824" alt="Steps from a finished task to the call: everything fits with enough successes, 60 days since the last ask, a 0.9 second wait, an idle screen with 60 seconds since the last ad, a dialog ready within 3 seconds with the screen still idle, then saving the time and calling launchReviewFlow" loading="lazy"><figcaption>If any step fails, TrimBox drops the moment and doesn't count it as an ask.</figcaption></figure>
+      <p>A good moment can still arrive during a calculation or with another window open, and then TrimBox doesn't ask. A queued request would surface later on an unrelated screen. A dropped one leaves no record, so the next load that fits gets its own chance.</p>
+      <p>This is TrimBox's Dart code, condensed. <code>reviewAllowed</code>, <code>calm</code>, <code>prepare</code> and <code>launch</code> are the app's own functions; the last two call Play.</p>
+      <pre><code>if (!reviewAllowed(state, moment, now)) return;    // successes, 60 days
+await Future.delayed(Duration(milliseconds: 900)); // let the sheet close
+if (!calm()) return;                               // ads, windows, app state
+final ready = await prepare().timeout(             // requestReviewFlow
+    Duration(seconds: 3), onTimeout: () =&gt; false);
+if (!ready || !calm()) return;                     // changed meanwhile?
+state.lastAskedMs = now.millisecondsSinceEpoch;    // recorded before the call
+await save(state);
+await launch();                                    // launchReviewFlow</code></pre>
+      <p>In a document opened from another app, SugarDoc exits at once if the dialog isn't ready or less than 10 seconds have passed, and a second Back while Play is being asked exits without waiting. It also stays quiet right after a file fails to open.</p>
+    </section>
+    <section aria-labelledby="rejected">
+      <h2 id="rejected">What we didn't use</h2>
+      <p>We didn't ask "Do you like the app?" first and send only the happy users on. The guidelines rule out questions before or while the rating card is shown. We also left out the Flutter package <code>in_app_review</code>: it wraps the same API, and the app already had its own bridge to native code.</p>
+      <p>The "Rate this app" button in Settings doesn't call the API either. With the quota used up, the tap would do nothing, and the guidelines say not to use a button for that reason. In both apps the button opens the store page. The first SugarDoc build with that button brought up a store chooser and needed one more fix, described in <a href="https://sugarmount21.com/en/ax/market-uri-store-chooser/">A market:// link opens a store chooser on SKT-sold Samsung phones</a>. Someone who taps the button in TrimBox isn't prompted for the next 60 days either.</p>
+    </section>
+    <section aria-labelledby="result">
+      <h2 id="result">13 requests in two weeks</h2>
+      <div class="table-wrap"><table><thead><tr><th>TrimBox, 2026-12-10 to 12-23</th><th>People</th></tr></thead><tbody><tr><td>Opened the app for the first time</td><td>130</td></tr><tr><td>Ran a check</td><td>73</td></tr><tr><td>Reached the rating call</td><td>13, once each</td></tr><tr><td>Of those, real users</td><td>About 11</td></tr></tbody></table></div>
+      <p>Version 1.2.1, public since December 11, made 8 of the requests, and the later 1.3.1 made 5. The two devices left out of the last row are our own Galaxy S21 and a phone that looks like part of Play's pre-launch checks. On December 24 neither app's public Play page had a rating section. That doesn't mean zero ratings, and the exact count is only in the Play Console.</p>
+      <p>We couldn't split TrimBox's 13 requests by moment. The event carries the moment's name, but we hadn't registered it as a custom dimension, which GA4 needs before it can break a report down by a value attached to an event, and the query was rejected. Register it on release day if you copy this setup. We haven't looked up SugarDoc's request count, so the two apps' moments can't be compared.</p>
+    </section>
+    <p class="note">As of 2026-12-25. TrimBox repository: commit f448e94, design document, release log, and the 1.2.1 rating tests (rerun Dec 25, 20 passed). SugarDoc repository: commits b293677 and 582492c, release record. S20 screen and log from the December 10 work session. GA4 (Nov 12 to Dec 9, Dec 10 to 23), public Play pages (Dec 24), three Android developer pages and two Stack Overflow questions (read Dec 25).</p>
+    <p class="muted">This note is written from values SugarMount measured itself; an AI coding agent was used to draft it.</p>
+    <aside class="ax-cta" aria-labelledby="ax-cta-h"><p class="ax-cta-title" id="ax-cta-h">Questions, consulting or collaboration</p><p>Email us with a question about this note, consulting on app development or on adopting AI agents such as Claude Code, or a collaboration idea.</p><p><a class="button" href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20In-app%20review%20not%20showing%2C%20and%20when%20to%20ask">Email us</a> <span class="muted">sugarmount21@gmail.com</span> · <a href="https://sugarmount21.com/en/ax/rss.xml">Subscribe via RSS</a></p></aside>
+    <section aria-labelledby="ax-related-heading">
+      <h2 id="ax-related-heading">More AX notes</h2>
+      <ul>
+        <li><a href="https://sugarmount21.com/en/ax/ndk-16kb-page-blue-tint/">Android 16 KB page size: add the linker flag before you upgrade the NDK (NDK 27 and 29 tinted our photos blue)</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/hwpx-octet-stream-intent-filter/">On Android, HWPX can arrive as application/octet-stream: an 18-row intent matrix and the intent filter that fits it</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/compose-korean-line-break/">Jetpack Compose splits Korean between syllables, but the stacked &#x27;R/u/l/e&#x27; label came from how a Row measures</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/flutter-impeller-raster-cache-jank/">Flutter Impeller jank: the raster cache is off</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/integration-review-defects/">Every branch passed its AI review, and the merged code still had 12 defects</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/realism-score-not-3d/">Verifying an AI agent&#x27;s &quot;done&quot; report: 95.2% vs a 92.3% cap</a></li>
+      </ul>
+      <p><a href="https://sugarmount21.com/en/ax/topic/android/">All notes on Android development</a> · <a href="https://sugarmount21.com/en/ax/">All AX notes</a></p>
+    </section>]]></description>
+    <pubDate>Fri, 01 Jan 2027 09:00:00 +0900</pubDate>
+  </item>
   <item>
     <title>App open ad on first launch: a new-user A/B test – SugarMount</title>
     <link>https://sugarmount21.com/en/ax/app-open-ad-first-session-test/</link>
@@ -188,10 +284,10 @@ canvas.drawImageRect(img, srcRect, dstRect, Paint()..filterQuality = FilterQuali
     <section aria-labelledby="ax-related-heading">
       <h2 id="ax-related-heading">More AX notes</h2>
       <ul>
+        <li><a href="https://sugarmount21.com/en/ax/in-app-review-when-to-ask/">In-app review not showing, and when to ask</a></li>
         <li><a href="https://sugarmount21.com/en/ax/hwpx-octet-stream-intent-filter/">On Android, HWPX can arrive as application/octet-stream: an 18-row intent matrix and the intent filter that fits it</a></li>
         <li><a href="https://sugarmount21.com/en/ax/android7-java-time-crash/">A launch crash only on Android 7: one java.time call in a shared module and a NewApi lint gate</a></li>
         <li><a href="https://sugarmount21.com/en/ax/jpeg-target-size-search/">Fitting a JPEG under a file size limit: quality binary search, a predicted long edge, and a final check against the original</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/string-version-compare/">&quot;6.7&quot; &lt; &quot;6.11&quot; is false: comparing Remote Config versions as strings froze content updates</a></li>
         <li><a href="https://sugarmount21.com/en/ax/integration-review-defects/">Every branch passed its AI review, and the merged code still had 12 defects</a></li>
         <li><a href="https://sugarmount21.com/en/ax/market-check-before-app/">We built three photo apps before checking the market: this year&#x27;s new apps had a median of 1,166 installs</a></li>
       </ul>
@@ -285,7 +381,7 @@ canvas.drawImageRect(img, srcRect, dstRect, Paint()..filterQuality = FilterQuali
         <li><a href="https://sugarmount21.com/en/ax/app-open-ad-first-session-test/">App open ad on first launch: a new-user A/B test</a></li>
         <li><a href="https://sugarmount21.com/en/ax/play-staged-rollout-completed/">A 20% staged rollout went out at 100%: Play refused a direct switch from completed back to 20%</a></li>
         <li><a href="https://sugarmount21.com/en/ax/flutter-impeller-raster-cache-jank/">Flutter Impeller jank: the raster cache is off</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/wsl-to-windows-claude-code/">Claude Code on WSL vs native Windows: what changed after the move</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/in-app-review-when-to-ask/">In-app review not showing, and when to ask</a></li>
       </ul>
       <p><a href="https://sugarmount21.com/en/ax/topic/store/">All notes on Play Store and monetization</a> · <a href="https://sugarmount21.com/en/ax/">All AX notes</a></p>
     </section>]]></description>
@@ -756,7 +852,7 @@ for f, bl in sorted(pages.items()):
       <h2 id="ax-related-heading">More AX notes</h2>
       <ul>
         <li><a href="https://sugarmount21.com/en/ax/string-version-compare/">&quot;6.7&quot; &lt; &quot;6.11&quot; is false: comparing Remote Config versions as strings froze content updates</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/android7-java-time-crash/">A launch crash only on Android 7: one java.time call in a shared module and a NewApi lint gate</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/in-app-review-when-to-ask/">In-app review not showing, and when to ask</a></li>
       </ul>
       <p><a href="https://sugarmount21.com/en/ax/">All AX notes</a></p>
     </section>]]></description>
@@ -2869,8 +2965,8 @@ lifecycleScope.launch {
       <ul>
         <li><a href="https://sugarmount21.com/en/ax/hwpx-octet-stream-intent-filter/">On Android, HWPX can arrive as application/octet-stream: an 18-row intent matrix and the intent filter that fits it</a></li>
         <li><a href="https://sugarmount21.com/en/ax/string-version-compare/">&quot;6.7&quot; &lt; &quot;6.11&quot; is false: comparing Remote Config versions as strings froze content updates</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/in-app-review-when-to-ask/">In-app review not showing, and when to ask</a></li>
         <li><a href="https://sugarmount21.com/en/ax/jpeg-target-size-search/">Fitting a JPEG under a file size limit: quality binary search, a predicted long edge, and a final check against the original</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/flutter-impeller-raster-cache-jank/">Flutter Impeller jank: the raster cache is off</a></li>
         <li><a href="https://sugarmount21.com/en/ax/build-measures-contrast/">4.5:1 contrast in the site build: the dark hover pair that failed for 7 of 11 apps</a></li>
         <li><a href="https://sugarmount21.com/en/ax/result-card-tap-through/">Rapid taps and an unlocked Retry button: a 600 ms result-card lock, and the 28 crashes a stress run found next</a></li>
       </ul>
@@ -3129,10 +3225,10 @@ tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(":core
     <section aria-labelledby="ax-related-heading">
       <h2 id="ax-related-heading">More AX notes</h2>
       <ul>
+        <li><a href="https://sugarmount21.com/en/ax/in-app-review-when-to-ask/">In-app review not showing, and when to ask</a></li>
         <li><a href="https://sugarmount21.com/en/ax/jpeg-target-size-search/">Fitting a JPEG under a file size limit: quality binary search, a predicted long edge, and a final check against the original</a></li>
         <li><a href="https://sugarmount21.com/en/ax/flutter-impeller-raster-cache-jank/">Flutter Impeller jank: the raster cache is off</a></li>
         <li><a href="https://sugarmount21.com/en/ax/compose-korean-line-break/">Jetpack Compose splits Korean between syllables, but the stacked &#x27;R/u/l/e&#x27; label came from how a Row measures</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/hwpx-octet-stream-intent-filter/">On Android, HWPX can arrive as application/octet-stream: an 18-row intent matrix and the intent filter that fits it</a></li>
         <li><a href="https://sugarmount21.com/en/ax/subscription-details-94-percent/">A month of &#x27;temporary error&#x27;: our subscription details screen never waited for products, and 1 of 16 users started checkout</a></li>
         <li><a href="https://sugarmount21.com/en/ax/hwp-hancom-resave-check/">Seven edited HWP files in Hancom&#x27;s Android apps: 7 of 7 opened, and the re-save waited for a human sign-in</a></li>
       </ul>
@@ -3440,144 +3536,6 @@ was not upgraded to websocket, HTTP status code: 403</code></pre>
       <p><a href="https://sugarmount21.com/en/ax/">All AX notes</a></p>
     </section>]]></description>
     <pubDate>Mon, 26 Oct 2026 09:00:00 +0900</pubDate>
-  </item>
-  <item>
-    <title>We checked the market after 3 apps: median 1,166 – SugarMount</title>
-    <link>https://sugarmount21.com/en/ax/market-check-before-app/</link>
-    <guid isPermaLink="true">https://sugarmount21.com/en/ax/market-check-before-app/</guid>
-    <description><![CDATA[<section class="hero">
-    <figure class="ax-cover-art"><img src="https://sugarmount21.com/assets/ax/cover/market-check-before-app-en.webp" width="1200" height="900" alt="" fetchpriority="high" decoding="async"></figure>
-      <span class="eyebrow">AX note · Retrospective</span>
-      <h1>We built three photo apps before checking the market: this year's new apps had a median of 1,166 installs</h1>
-      <p class="lead">Before building an app, check how this year's new apps in the same category are doing. We ran a four-minute scrape only after shipping three photo apps: the 32 compress apps released in 2026 had a median of 1,166 installs.</p>
-    <p class="note ax-series-line"><a href="https://sugarmount21.com/en/ax/series/photo-apps-first-20-days/">Three photo apps, the first 20 days</a> 4/4</p>
-      <p>On the morning of October 3, 2026, three of our Android photo apps were already built and uploaded to Play. <a href="https://sugarmount21.com/en/apps/image-compress/">Compress Image</a> was waiting on the production track; a flip-and-rotate app and an image format converter sat on the internal test track. The operator asked a blunt question that morning: there must be hundreds of AI-built photo apps by now, so had anyone looked at the market? Nobody had. We had the coding agent scrape Play search results, and the first report came back four minutes later. Of 71 compress-and-resize utilities in the top 30 results, 32 had been released in 2026, and their median lifetime installs were 1,166. Our own app was not in the top 30 for any of the nine queries.</p>
-      <p class="note">Sources: three market research documents in the app repository (2026-10-03), the ops check of 2026-10-23, git history and the work log. Install counts are the worldwide lifetime numbers Play shows. Checked on October 24, 2026; the update section on December 16.</p>
-    </section>
-    <section aria-labelledby="new-apps-2026">
-      <h2 id="new-apps-2026">26 of the 32 compress apps released this year had fewer than 10,000 installs</h2>
-      <p>The compress category came first. Six Korean and three English queries, top 30 results each, gave 103 apps. Keeping only utilities whose titles mention compressing, file size or resizing left 71. Of those, 47 were released in 2025 or 2026, and 32 in 2026.</p>
-      <p>Those 32 topped out at 73,286 installs. None had reached 100,000, and 26 were under 10,000. One 2026 app that aimed at exactly our pitch, getting photos ready for upload forms, had 0 (122 on December 16). The top of the list belonged to apps released between 2013 and 2022; the leader had 43.06 million installs.</p>
-      <figure class="ax-fig"><img src="https://sugarmount21.com/assets/ax/market-check-before-app-1-en.webp" width="1200" height="744" alt="Bar chart: of 103 apps in the top results, 71 do the same job, 47 were released in 2025 to 2026, 32 in 2026; of those 32, 26 have under 10,000 installs and none has 100,000." loading="lazy"><figcaption>26 of the 32 apps that arrived this year stayed under 10,000 installs, and none reached 100,000.</figcaption></figure>
-      <p>About ninety minutes later the agent ran the same scrape for the other two categories. Flip and rotate: 46 utilities, only 7 released in 2026, median 373. Format conversion: 71 utilities, 38 from 2026, median 136. In none of the three categories had a 2026 app passed 100,000.</p>
-      <figure class="ax-fig"><img src="https://sugarmount21.com/assets/ax/market-check-before-app-2-en.webp" width="1200" height="552" alt="Bar chart: median lifetime installs of apps released in 2026 were 1,166 for photo compress, 373 for flip and rotate, and 136 (upper median) for format convert." loading="lazy"><figcaption>In the three categories we had just shipped into, this year's apps that made the top of search had a median in the low thousands or less.</figcaption></figure>
-      <p>Twenty days later, on October 23, the download badges for our own apps read 5+ for Compress Image, 1+ for the flip app and 0+ for the converter. The <a href="https://sugarmount21.com/en/ax/market-check-before-app/#recheck">December 16 update</a> compares them with apps of a similar age.</p>
-    </section>
-    <section aria-labelledby="why-skipped">
-      <h2 id="why-skipped">We skipped the check because building looked cheaper than checking</h2>
-      <p>The missing check had a chain of causes behind it.</p>
-      <p>The lineup was chosen by feature. The product spec revised on September 21 fixed a list of 14 apps and paired each candidate with a "reference app" from one established developer. The same section said, in its own words, that the order was not a download ranking or a revenue forecast.</p>
-      <p>The reference apps then created an illusion. The reference compress app had 3.89 million installs, and the top of the search results was apps from 2013 to 2022 with millions to tens of millions of installs. If you only look at survivors, "build the same thing, but cleaner" sounds like a plan. Nobody looked at what happened to the apps that arrived this year.</p>
-      <p>The biggest link was cost: building had become very cheap. The flip-and-rotate app went from its engine commit (September 24, 13:29) to the internal test track (20:51) in 7 hours 22 minutes, and the converter reached the internal track at 22:39 the same night. Leaving out review and store listing work, an app took less than a day, so "ship it and read the numbers" sounded reasonable. The scrape took four minutes.</p>
-      <p>Underneath all three: the workflow had no gate that said "look at the market before you build". It had a release gate and on-device checks, both described in <a href="https://sugarmount21.com/en/ax/20-days-4-apps/">Claude Code for Android app development: 4 apps in 20 days</a>, but nothing upstream of the code.</p>
-    </section>
-    <section aria-labelledby="wrong-guesses">
-      <h2 id="wrong-guesses">None of our three starting assumptions was supported by the data</h2>
-      <p>Assumption one: an app that fixes what users hate about the incumbents will get installs. In the newest reviews of the top six compress apps, 127 were rated 3 stars or lower. Keyword tagging put 39 of them under too many ads, 19 under errors, 17 under paid plans and subscriptions, and 12 under output that missed the target size. Our app has no subscription and never writes a file larger than the original. Yet 26 of this year's 32 entrants had not reached 10,000 installs. That figure does not split apps that fixed the complaints from apps that did not, so it cannot refute the assumption directly. It does not support it either. (The top complaint applied to us too: the agent reported that the app-open ad turned on in 1.0.3 on September 23, an operator decision, was the same type. The operator kept it.)</p>
-      <p>Assumption two came from the operator: merge the three apps into one photo toolbox and people will look for it. The agent searched Play for Korean phrases meaning "photo tool set", "photo utilities" and "image tools", plus "image toolbox" in English. The top results were the default photo app, gallery apps and big photo editors. What the data shows is that general apps own the category-name searches. Play hides search volume, so we do not know how many people search that way.</p>
-      <p>That afternoon the same question went to document viewers. One developer had three apps: a viewer for HWP files (the Korean word processor format that government offices use) at 436k installs, a PowerPoint viewer at 469k, and an all-in-one office app at 13k. Three apps from one developer, with HWP demand boosted by a policy change, cannot prove that single-purpose beats all-in-one; we treated it as a directional signal. Assumption three, that AI features would make a viewer stand out, was checked against reviews. Of 15,043 Korean reviews of document viewers, 0.36% asked for AI, summaries or translation. That says reviewers rarely ask for it, not that AI cannot set an app apart. Both signals pointed the same way, so the next app became a single-purpose HWP viewer, <a href="https://sugarmount21.com/en/apps/doc-viewer/">HWP Viewer SugarDoc</a>.</p>
-    </section>
-    <section aria-labelledby="ai-and-human">
-      <h2 id="ai-and-human">The agent followed the spec's order, and got the median wrong</h2>
-      <p>The coding agent executed the spec's order as written. While shipping the third app it never suggested looking at the market before the next one. When the operator asked, the agent admitted no market analysis had been done and pointed at the spec's "not a forecast" line.</p>
-      <p>The numbers had a small error too. Re-reading the scrape script for this note, we found the median computed as <code>s[len(s)//2]</code> on the sorted list <code>s</code>. With 32 values that returns the upper of the two middle values, 1,304. The true median, the mean of 1,028 and 1,304, is 1,166, and that is the number this note uses. The conclusion stands. The flip category has 7 values, so its 373 is exact. The converter category has 38, so its 136 is also an upper median; the value list was not kept, so we could not recompute it, and the true figure is 136 or lower.</p>
-    </section>
-    <aside class="ax-cta ax-cta--inline"><p>Running into the same problem? Email us what you are seeing and we will reply. <a href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20We%20built%20three%20photo%20apps%20before%20checking%20the%20market%3A%20this%20year%27s%20new%20apps%20had%20a%20median%20of%201%2C166%20installs">Email us</a></p></aside>
-    <section aria-labelledby="what-we-held">
-      <h2 id="what-we-held">We recorded 11 planned apps as on hold and changed category</h2>
-      <p>There were four options on the table.</p>
-      <ul>
-        <li>Keep building the other 11 planned apps. If those categories look like the three photo ones, that repeats the same result eleven times. We have not scraped any of them yet, though. The hold was recorded in the backlog on October 4.</li>
-        <li>Buy installs with ads. Not until we have measured what one install is worth.</li>
-        <li>Unpublish the three apps. Keeping them up costs almost nothing, and the search terms people actually used only show up in Play Console after an app is public. They stay up for a 30-day measurement (<a href="https://sugarmount21.com/en/ax/market-check-before-app/#recheck">result</a>).</li>
-        <li>Move to a category where demand is shifting. From October 2026, Korean government mail systems block .hwp attachments, which pushes documents to the newer HWPX format. One viewer released in May 2026 had already reached 417,538 installs. This is the one we chose.</li>
-      </ul>
-      <p>There were other ways to check the market, too. Paid app-intelligence services show install trends and estimated keyword data, for a subscription fee. Keyword tools can only estimate Play search volume, because Play does not publish it. Skimming the top-chart pages by hand is free, but the chart tops do not show how this year's entrants are doing. The record does not say why a script was chosen. What it does show is that the agent was already working in the repository and the cost was a few minutes.</p>
-      <p>The HWP viewer was started on October 4, went public on October 10, and shipped with no ad SDK. The difference from the photo apps is that review data and a rendering spike came before the first line of app code. (The rendering spike is written up in <a href="https://sugarmount21.com/en/ax/hwp-viewer-rhwp-webview/">Building an Android HWP viewer: rhwp in a WebView, measured on 222 documents</a>.)</p>
-      <p>Before you build your next app, look at the median installs of this year's entrants in the same category.</p>
-    </section>
-    <section aria-labelledby="procedure">
-      <h2 id="procedure">The 15-minute check to run before building</h2>
-      <p>This is the order we ran on October 3, plus step 2 (writing the rule first), which we skipped that day. Collection used the Python library google-play-scraper, which reads Play's web pages; it is not an official Google API.</p>
-      <ol>
-        <li>Write 6 to 9 queries in task words, the way a user would type them. We used six Korean queries and three English ones, such as "compress image" and "image resize kb".</li>
-        <li>Write the decision rule before looking. For example: if this year's entrants have a median in the low thousands and none has passed 100,000, do not build a single-feature general utility.</li>
-        <li>Collect the top 30 app IDs per query. For each app read lifetime installs, release date, rating count, and whether it has ads or in-app purchases.</li>
-        <li>Keep only apps whose title names the same task. We excluded general photo editors, video apps and PDF apps with a deny list. 103 became 71.</li>
-        <li>Take the apps released this year and count them, plus their median installs (mean of the two middle values when the count is even), maximum, how many are under 10,000 and how many are over 100,000. Note the release years of the top 10. Once your app is out, take the median again for apps released around the same date.</li>
-        <li>Check whether your own app ID appears anywhere in the results.</li>
-        <li>Pull up to 200 of the newest reviews for each of the top six apps, keep 3 stars and lower, and tag them by keyword: ads, payment, errors.</li>
-        <li>Search once more with the category name ("photo utilities"). If you are considering an all-in-one app, look at that result first.</li>
-      </ol>
-      <p>Below is a cleaned-up version of the collection code from that day, arranged to follow steps 3 to 6. We have not run this cleaned-up version, only syntax-checked it, so adapt the queries and both regexes to your category. The median comes from <code>statistics.median</code>, the line that prevents the upper-median mistake described above.</p>
-      <pre><code>import re, statistics, time
-from google_play_scraper import search, app
-QUERIES = [("사진 용량 줄이기", "ko", "kr"), ("사진 KB 줄이기", "ko", "kr"), ("compress image", "en", "us")]
-KEEP = re.compile(r"압축|용량|크기|사이즈|compress|resiz|kb|size", re.I)
-DROP = re.compile(r"video|동영상|pdf|editor|편집", re.I)
-YEAR, MY_APP = 2026, "com.example.myapp"
-ids = set()
-for q, lang, country in QUERIES:
-    ids |= {r["appId"] for r in search(q, lang=lang, country=country, n_hits=30) if r.get("appId")}
-    time.sleep(1)
-rows = []
-for app_id in sorted(ids):
-    try:
-        d = app(app_id, lang="ko", country="kr")
-    except Exception:
-        continue
-    time.sleep(0.4)
-    name = f'{d.get("title") or ""} {app_id}'
-    if not KEEP.search(name) or DROP.search(name):
-        continue
-    m = re.search(r"\d{4}", d.get("released") or "")   # "Oct 3, 2026" or "2026. 10. 3."
-    rows.append((int(m.group()) if m else None, d.get("realInstalls") or 0))
-new = [n for y, n in rows if y == YEAR]
-print("same-task apps:", len(rows), "| released in", YEAR, ":", len(new))
-if new:
-    print("median", statistics.median(new), "| max", max(new),
-          "| under 10k", sum(n &lt; 10_000 for n in new), "| 100k+", sum(n &gt;= 100_000 for n in new))
-print("my app in results:", MY_APP in ids)</code></pre>
-            <p>The four minutes cover collection and the first report for one category (09:47 to 09:51 Korea time). Add choosing queries and a person reading the tables against the step 2 rule, and budget 15 minutes.</p>
-    </section>
-    <section aria-labelledby="limits">
-      <h2 id="limits">Why the median is not a forecast, and what the data cannot see</h2>
-      <p>The sample itself leans one way. Only apps in the top 30 for the nine queries got in; this year's apps that never ranked were left out. The median for all same-task apps released this year is probably below 1,166. So 1,166 is the result for this year's apps that made the top of search, and cannot be read as what a well-made app should expect. Even among them, six passed 10,000, the largest at 73,286.</p>
-      <p>In a category where demand is moving, last year's distribution says little about next month. Document viewers were that case: right after the policy change, new apps were collecting hundreds of thousands of installs.</p>
-      <p>Installs are worldwide lifetime counts, and rankings come from a logged-out session, so a real user's screen may differ. Review topics were counted with keyword regexes, so one review can land in several topics, and only six apps' newest reviews were read. Apps with an empty release-date field drop out of the yearly count. The library depends on Play's page layout and breaks when that changes.</p>
-    </section>
-    <section aria-labelledby="recheck">
-      <h2 id="recheck">Update, December 16: the same 32 apps, 74 days later</h2>
-      <p>We re-read the public Play pages of the 32 apps from the October 3 list, plus our own three. All 32 are still public, and every one of them has gained installs.</p>
-      <div class="table-wrap"><table><thead><tr><th>The same 32 apps</th><th>October 3</th><th>December 16</th></tr></thead><tbody><tr><td>Median lifetime installs</td><td>1,166</td><td>1,700</td></tr><tr><td>Under 10,000</td><td>26</td><td>23</td></tr><tr><td>100,000 or more</td><td>0</td><td>0</td></tr></tbody></table></div>
-      <p>Six apps took 81% of the new installs, and they are the same six that had already passed 10,000 in October. Of the 12 apps that were under 500 back then, one has passed 1,000.</p>
-      <p>This time we could also compare apps of a similar age. Eight apps on the list show a Play release date between September 20 and 29. Their median is 124 installs, and the smallest has 40. Ours are all below that: Compress Image has 14, the flip app 10 and the converter 0. The one app that passed 1,000 is among these eight: it shows the same September 23 release date as Compress Image and went from 0 to 1,440.</p>
-      <figure><img src="https://sugarmount21.com/assets/ax/market-check-before-app-shot1-en.webp" width="1200" height="680" alt="Scatter plot of release date against lifetime installs for 32 photo-compress apps from 2026. The eight released September 20 to 29 have 40 to 1,440 installs; our three have 14, 10 and 0." loading="lazy"><figcaption>The apps from late September mostly have few installs. Among the earlier ones, release date says little: one from February has only 125. Public Play pages, December 16, 2026.</figcaption></figure>
-      <p>The eight were on the list because they ranked in search, so they are a stronger sample than our apps. The release date on the page can also differ from the day an app went public. Compress Image shows September 23, but its listing opened on October 3. The flip app and the converter are also in other categories.</p>
-      <p>We left all three apps as they are, with no further development, and never started the merge. The 30-day measurement did not run as planned. Our daily ops notes list new users per app only from October 27, so the first 24 days are missing. On the 40 days with a record through December 11, the three apps gained 14 new users in total, not counting test devices. Their store listings had 4 to 11 visitors each over 28 days, too few to work out how many visitors install. We could not check the search terms. In December we did not find a search-term table in the new Play Console.</p>
-      <p>We ran the nine queries again as well. Compress Image is still not in the top 30, and neither of the other two showed up (one query returned only 20 results). This scan found 49 apps released in 2026, with a median of 819. Of those, 22 came out after October 3, so the figure is not comparable with 1,166. One of them, with a displayed release date of October 29, already had 84,028 installs. The public page does not say whether those came from ads or from search.</p>
-      <p>The 11 held categories (photo to PDF, video, audio and others) have still not been scraped. We look at our photo apps' search ranks again on January 7, 2027.</p>
-    </section>
-    <aside class="ax-cta" aria-labelledby="ax-cta-h"><p class="ax-cta-title" id="ax-cta-h">Questions, consulting or collaboration</p><p>Email us with a question about this note, consulting on app development or on adopting AI agents such as Claude Code, or a collaboration idea.</p><p><a class="button" href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20We%20built%20three%20photo%20apps%20before%20checking%20the%20market%3A%20this%20year%27s%20new%20apps%20had%20a%20median%20of%201%2C166%20installs">Email us</a> <span class="muted">sugarmount21@gmail.com</span> · <a href="https://sugarmount21.com/en/ax/rss.xml">Subscribe via RSS</a></p></aside>
-    <nav class="box ax-series-box" aria-label="Series contents"><p><strong><a href="https://sugarmount21.com/en/ax/series/photo-apps-first-20-days/">Three photo apps, the first 20 days: all 4 parts</a></strong></p><ol><li value="3"><a href="https://sugarmount21.com/en/ax/jpeg-target-size-search/">Fitting a JPEG under a file size limit: quality binary search, a predicted long edge, and a final check against the original</a></li></ol><p>This is the last part.</p></nav>
-    <section aria-labelledby="faq">
-      <h2 id="faq">Frequently asked questions</h2>
-      <div class="faq">
-        <details><summary>How many installs does a new Android utility app usually get?</summary><div><p>In the photo-compress category we scraped on October 3, 2026, the 32 apps released that year that made the top 30 search results had a median of 1,166 lifetime installs. It varies by category, so scrape your own before building.</p></div></details>
-        <details><summary>Can I see Google Play search volume for a keyword?</summary><div><p>No. Play does not publish search volume per query. After your app is public, Play Console shows only the search terms that brought users to your own listing, though we did not find that table in the new console in December 2026.</p></div></details>
-        <details><summary>Does an all-in-one app beat single-feature apps on Play?</summary><div><p>Our data showed no sign that it does. A category search like "photo utilities" returned only general apps, and one developer's two single-format viewers had 436k and 469k installs against 13k for its all-in-one app. That is one developer, so we do not treat it as a rule.</p></div></details>
-      </div>
-    </section>
-    <p class="muted">This note is written from values SugarMount measured itself; an AI coding agent was used to draft it.</p>
-    <section aria-labelledby="ax-related-heading">
-      <h2 id="ax-related-heading">More AX notes</h2>
-      <ul>
-        <li><a href="https://sugarmount21.com/en/ax/wsl-to-windows-claude-code/">Claude Code on WSL vs native Windows: what changed after the move</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/android-assets-gz-suffix/">Pre-gzipping Android assets, measured: zero APK savings, and .pack.gz became .pack with a FileNotFoundException</a></li>
-      </ul>
-      <p><a href="https://sugarmount21.com/en/ax/">All AX notes</a></p>
-    </section>]]></description>
-    <pubDate>Sun, 25 Oct 2026 09:00:00 +0900</pubDate>
   </item>
 </channel>
 </rss>

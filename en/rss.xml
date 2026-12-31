@@ -6,7 +6,103 @@
   <description>Small Android apps that each do one thing simply, from shrinking photos and opening Korean HWP documents to checking Korean spelling and playing puzzle games.</description>
   <language>en</language>
   <atom:link href="https://sugarmount21.com/en/rss.xml" rel="self" type="application/rss+xml"/>
-  <lastBuildDate>Wed, 30 Dec 2026 09:00:00 +0900</lastBuildDate>
+  <lastBuildDate>Fri, 01 Jan 2027 09:00:00 +0900</lastBuildDate>
+  <item>
+    <title>In-app review not showing, and when to ask – SugarMount</title>
+    <link>https://sugarmount21.com/en/ax/in-app-review-when-to-ask/</link>
+    <guid isPermaLink="true">https://sugarmount21.com/en/ax/in-app-review-when-to-ask/</guid>
+    <description><![CDATA[<section class="hero">
+    <figure class="ax-cover-art"><img src="https://sugarmount21.com/assets/ax/cover/in-app-review-when-to-ask-en.webp" width="1200" height="900" alt="" fetchpriority="high" decoding="async"></figure>
+      <span class="eyebrow">AX notes · How-to</span>
+      <h1>In-app review not showing, and when to ask</h1>
+      <p class="lead">Few people reopen TrimBox, so it asks for a rating right after a finished task instead of on day N. Two weeks brought 13 requests, and the API can't say how many dialogs appeared.</p>
+      <p>On December 10, three weeks after launch, our app had no ratings and no reviews on Google Play. <a href="https://sugarmount21.com/en/apps/trimbox/">TrimBox</a> lets people test whether their gear fits in a car trunk. The only way to leave a rating from inside the app was a link on the About screen. The operator asked for a rating prompt, with one condition: ask when the user is pleased, not at some random point.</p>
+      <p>Google Play's in-app review dialog lets people rate an app without leaving it. It can also fail to appear, and it doesn't tell the app when that happens. Play limits how often one person can be shown the dialog, too (a quota). So we had to settle the timing first, and the usual answers, "after a few days" or "on the Nth launch", describe a visit most TrimBox users never make.</p>
+    </section>
+    <section aria-labelledby="scene">
+      <h2 id="scene">The dialog after the second load that fit</h2>
+      <p>That night we put a release build with test ads on a Galaxy S20 and packed a virtual trunk. Tapping "Will it fit?" runs a check, and a result sheet slides up from the bottom. Nine items produced the first "everything fits", and closing the sheet did nothing. We added a tent, got a second result, closed the sheet, and the rating dialog slid up. After "Not now" we went to 11 items and a third result. The app stayed quiet.</p>
+      <figure><img src="https://sugarmount21.com/assets/ax/in-app-review-when-to-ask-shot1-en.webp" width="1200" height="1142" alt="Galaxy S20 screen in Korean: the Google Play rating dialog sits over a car trunk loaded with 10 items, the account name is covered by a grey rectangle, and three numbered notes and one log line are on the right" loading="lazy"><figcaption>The real dialog in TrimBox 1.2.1 (Galaxy S20, Android 13, 2026-12-10, Korean UI). The account name and photo are masked.</figcaption></figure>
+      <p>We know it appeared because we were looking at the phone. The app doesn't. A comment in the sample code of the <a href="https://developer.android.com/guide/playcore/in-app-review/kotlin-java">integration guide</a> says: "The API doesn't indicate whether the user reviewed or not, or even whether the review dialog was shown." The completion callback of <code>launchReviewFlow</code>, the call that opens the dialog, only means the flow has ended.</p>
+      <p>TrimBox and our document viewer, covered below, therefore both record an ask before making that call, whatever Play does with it. Some of those asks may have shown nothing, and we have no way to pick them out.</p>
+    </section>
+    <section aria-labelledby="not-showing">
+      <h2 id="not-showing">What to check when no dialog shows</h2>
+      <p>A Stack Overflow question about <a href="https://stackoverflow.com/questions/63286540">the review activity not showing</a> has 67,000 views, and <a href="https://stackoverflow.com/questions/63609034">another</a> describes a success result with no dialog. The success your code receives can't settle it, so read the log and the phone's screen together.</p>
+      <ol class="steps"><li><p>Log two places: the success or failure (timeouts included) of <code>requestReviewFlow</code>, which prepares the dialog, and the line right before <code>launchReviewFlow</code>. With neither in the log, your own conditions stopped the request. With only a failed preparation, Play never handed you a dialog. With a successful preparation but no launch line, your own conditions stopped it in between.</p></li><li><p>If the launch line is there, watch the phone and check the name of the top activity right away. <code>InAppReviewActivity</code> is the rating dialog. The first question above describes it appearing and closing at once, so the name alone doesn't prove anyone saw it.</p><pre><code>   adb shell dumpsys activity activities | grep topResumedActivity</code></pre></li><li><p>Check whether the build uses <code>FakeReviewManager</code>. Google's fake returns success and draws nothing.</p></li><li><p>Compare the application ID and the account with the table on <a href="https://developer.android.com/guide/playcore/in-app-review/test">Google's testing page</a> (read December 25). The ID has to be available in at least the internal testing track. The Play Store's primary account must have downloaded the app and must not have reviewed it yet.</p></li><li><p>If all of that holds, suspect the quota. Calls less than a month apart might not display a dialog, and the exact value isn't published. The quota isn't enforced for apps downloaded from the internal test track, so repeat the check there.</p></li></ol>
+    </section>
+    <section aria-labelledby="sideload">
+      <h2 id="sideload">A build installed from a PC can show the real dialog</h2>
+      <p>If you run automated taps, give that build the fake (<code>FakeReviewManager</code>). The S20 build above was sideloaded, meaning installed straight from a PC and not through the store, and the real dialog appeared anyway. Minutes earlier we had run 3,000 random screen events on that same build. Had those taps landed on a star and then on Submit, a public rating from the developer's account would have been the result.</p>
+      <p>Once the S20 had shown the real dialog, the Claude Code agent switched builds that use test ads (<code>TEST_ADS</code>) to the fake:</p>
+      <pre><code>private val manager: ReviewManager =
+    if (BuildConfig.TEST_ADS) FakeReviewManager(activity.applicationContext)
+    else ReviewManagerFactory.create(activity.applicationContext)</code></pre>
+      <p>A few hours later, another app's release record, also written by an agent, said that Play doesn't show the dialog on sideloaded installs. That contradicts what we saw on the S20. Google's testing page allows locally deployed builds once a tester's account has downloaded the app from the internal test track. Whether the S20's account met that condition isn't in our records. We have also had <a href="https://sugarmount21.com/en/ax/e2e-agent-real-ad-click/">an automated run tap a real ad</a>.</p>
+    </section>
+    <section aria-labelledby="why-not-days">
+      <h2 id="why-not-days">Why "day N" isn't one of the conditions</h2>
+      <p><a href="https://developer.android.com/guide/playcore/in-app-review">Google's guidelines</a> say to ask once someone has experienced enough of the app to give useful feedback. Days and launches are an easy stand-in for "enough". For TrimBox we checked four weeks of Google Analytics (GA4) data first.</p>
+      <div class="table-wrap"><table><thead><tr><th>2026-11-12 to 12-09</th><th>Value</th></tr></thead><tbody><tr><td>Users</td><td>152</td></tr><tr><td>Sessions per user</td><td>1.27</td></tr><tr><td>Users who ran a "Will it fit?" check</td><td>92, 3.54 checks each on average</td></tr><tr><td>Users who uninstalled</td><td>67</td></tr></tbody></table></div>
+      <p>Most people open this app about once, so we decided to look for "enough" inside a single visit. Those who ran a check ran more than three on average, so we chose to count successful checks. If your app has numbers like these, don't start with a day-count condition: it leaves out most of the people you could ask.</p>
+    </section>
+    <aside class="ax-cta ax-cta--inline"><p>Running into the same problem? Email us what you are seeing and we will reply. <a href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20In-app%20review%20not%20showing%2C%20and%20when%20to%20ask">Email us</a></p></aside>
+    <section aria-labelledby="moments">
+      <h2 id="moments">Each app has its own finished moment</h2>
+      <p>Our document viewer <a href="https://sugarmount21.com/en/apps/doc-viewer/">SugarDoc</a> already had a rating prompt. From the second visit on, it asked when the user returned from a document to the app's home screen, once per install. Most visits, though, start from an attachment in a chat or mail app, and Back returns there. Those visits never touch the home screen, so we concluded the request almost never went out (we have no measured share). On December 11 we added the moment of leaving a document that another app opened.</p>
+      <div class="table-wrap"><table><thead><tr><th>Decision</th><th>TrimBox</th><th>SugarDoc, opened from another app</th><th>SugarDoc, home screen</th></tr></thead><tbody><tr><td>When to ask</td><td>Four moments after a success</td><td>Leaving after 10 seconds or more</td><td>Coming back from a document</td></tr><tr><td>Experience needed first</td><td>One or two successes</td><td>Second visit or later</td><td>Second visit or later</td></tr><tr><td>Preparing the dialog</td><td>After the moment, within 3 seconds</td><td>While the document is being read, used within 10 minutes</td><td>After the return</td></tr><tr><td>Asking again</td><td>After 60 days</td><td>After 90 days, 3 times in total</td><td>Shares the count on the left</td></tr></tbody></table></div>
+      <p>TrimBox asks when someone closes a successful result, finishes the loading guide, saves a layout, or saves the result image (the card), and only while everything on screen fits. Closing a result takes two successes. We read the other three as an extra step people take with a result they want to keep, so one is enough there. Loads of fewer than three items don't count, and neither does a repeat of the same load in the same car. SugarDoc's 10 seconds filters out files opened by mistake.</p>
+      <p>SugarDoc moved from one ask per install to one every 90 days because that single ask may have shown nothing. Two successes, 10 seconds and 60 days are values we chose. We haven't tested them against others.</p>
+    </section>
+    <section aria-labelledby="pick">
+      <h2 id="pick">Picking the moment in your own app</h2>
+      <p>To find the moment in your own app, start from how people use it. The first two rows are our rules. The last two are advice we haven't tried.</p>
+      <div class="table-wrap"><table><thead><tr><th>How the app is used</th><th>When to ask</th><th>Condition to add</th></tr></thead><tbody><tr><td>Opened once and done</td><td>After the user closes a successful result</td><td>A success count, no day count</td></tr><tr><td>Opened briefly from another app</td><td>On the way out, task finished</td><td>Time spent, second visit; never hold up the exit</td></tr><tr><td>Opened every day</td><td>After a finished task</td><td>Only people with several days of use</td></tr><tr><td>No clear finish</td><td>Don't call it</td><td>A store link in Settings</td></tr></tbody></table></div>
+    </section>
+    <section aria-labelledby="drop">
+      <h2 id="drop">A blocked moment is dropped, not queued</h2>
+      <figure class="ax-fig"><img src="https://sugarmount21.com/assets/ax/in-app-review-when-to-ask-1-en.webp" width="1200" height="824" alt="Steps from a finished task to the call: everything fits with enough successes, 60 days since the last ask, a 0.9 second wait, an idle screen with 60 seconds since the last ad, a dialog ready within 3 seconds with the screen still idle, then saving the time and calling launchReviewFlow" loading="lazy"><figcaption>If any step fails, TrimBox drops the moment and doesn't count it as an ask.</figcaption></figure>
+      <p>A good moment can still arrive during a calculation or with another window open, and then TrimBox doesn't ask. A queued request would surface later on an unrelated screen. A dropped one leaves no record, so the next load that fits gets its own chance.</p>
+      <p>This is TrimBox's Dart code, condensed. <code>reviewAllowed</code>, <code>calm</code>, <code>prepare</code> and <code>launch</code> are the app's own functions; the last two call Play.</p>
+      <pre><code>if (!reviewAllowed(state, moment, now)) return;    // successes, 60 days
+await Future.delayed(Duration(milliseconds: 900)); // let the sheet close
+if (!calm()) return;                               // ads, windows, app state
+final ready = await prepare().timeout(             // requestReviewFlow
+    Duration(seconds: 3), onTimeout: () =&gt; false);
+if (!ready || !calm()) return;                     // changed meanwhile?
+state.lastAskedMs = now.millisecondsSinceEpoch;    // recorded before the call
+await save(state);
+await launch();                                    // launchReviewFlow</code></pre>
+      <p>In a document opened from another app, SugarDoc exits at once if the dialog isn't ready or less than 10 seconds have passed, and a second Back while Play is being asked exits without waiting. It also stays quiet right after a file fails to open.</p>
+    </section>
+    <section aria-labelledby="rejected">
+      <h2 id="rejected">What we didn't use</h2>
+      <p>We didn't ask "Do you like the app?" first and send only the happy users on. The guidelines rule out questions before or while the rating card is shown. We also left out the Flutter package <code>in_app_review</code>: it wraps the same API, and the app already had its own bridge to native code.</p>
+      <p>The "Rate this app" button in Settings doesn't call the API either. With the quota used up, the tap would do nothing, and the guidelines say not to use a button for that reason. In both apps the button opens the store page. The first SugarDoc build with that button brought up a store chooser and needed one more fix, described in <a href="https://sugarmount21.com/en/ax/market-uri-store-chooser/">A market:// link opens a store chooser on SKT-sold Samsung phones</a>. Someone who taps the button in TrimBox isn't prompted for the next 60 days either.</p>
+    </section>
+    <section aria-labelledby="result">
+      <h2 id="result">13 requests in two weeks</h2>
+      <div class="table-wrap"><table><thead><tr><th>TrimBox, 2026-12-10 to 12-23</th><th>People</th></tr></thead><tbody><tr><td>Opened the app for the first time</td><td>130</td></tr><tr><td>Ran a check</td><td>73</td></tr><tr><td>Reached the rating call</td><td>13, once each</td></tr><tr><td>Of those, real users</td><td>About 11</td></tr></tbody></table></div>
+      <p>Version 1.2.1, public since December 11, made 8 of the requests, and the later 1.3.1 made 5. The two devices left out of the last row are our own Galaxy S21 and a phone that looks like part of Play's pre-launch checks. On December 24 neither app's public Play page had a rating section. That doesn't mean zero ratings, and the exact count is only in the Play Console.</p>
+      <p>We couldn't split TrimBox's 13 requests by moment. The event carries the moment's name, but we hadn't registered it as a custom dimension, which GA4 needs before it can break a report down by a value attached to an event, and the query was rejected. Register it on release day if you copy this setup. We haven't looked up SugarDoc's request count, so the two apps' moments can't be compared.</p>
+    </section>
+    <p class="note">As of 2026-12-25. TrimBox repository: commit f448e94, design document, release log, and the 1.2.1 rating tests (rerun Dec 25, 20 passed). SugarDoc repository: commits b293677 and 582492c, release record. S20 screen and log from the December 10 work session. GA4 (Nov 12 to Dec 9, Dec 10 to 23), public Play pages (Dec 24), three Android developer pages and two Stack Overflow questions (read Dec 25).</p>
+    <p class="muted">This note is written from values SugarMount measured itself; an AI coding agent was used to draft it.</p>
+    <aside class="ax-cta" aria-labelledby="ax-cta-h"><p class="ax-cta-title" id="ax-cta-h">Questions, consulting or collaboration</p><p>Email us with a question about this note, consulting on app development or on adopting AI agents such as Claude Code, or a collaboration idea.</p><p><a class="button" href="mailto:sugarmount21@gmail.com?subject=%5BAX%20notes%5D%20In-app%20review%20not%20showing%2C%20and%20when%20to%20ask">Email us</a> <span class="muted">sugarmount21@gmail.com</span> · <a href="https://sugarmount21.com/en/ax/rss.xml">Subscribe via RSS</a></p></aside>
+    <section aria-labelledby="ax-related-heading">
+      <h2 id="ax-related-heading">More AX notes</h2>
+      <ul>
+        <li><a href="https://sugarmount21.com/en/ax/ndk-16kb-page-blue-tint/">Android 16 KB page size: add the linker flag before you upgrade the NDK (NDK 27 and 29 tinted our photos blue)</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/hwpx-octet-stream-intent-filter/">On Android, HWPX can arrive as application/octet-stream: an 18-row intent matrix and the intent filter that fits it</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/compose-korean-line-break/">Jetpack Compose splits Korean between syllables, but the stacked &#x27;R/u/l/e&#x27; label came from how a Row measures</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/flutter-impeller-raster-cache-jank/">Flutter Impeller jank: the raster cache is off</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/integration-review-defects/">Every branch passed its AI review, and the merged code still had 12 defects</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/realism-score-not-3d/">Verifying an AI agent&#x27;s &quot;done&quot; report: 95.2% vs a 92.3% cap</a></li>
+      </ul>
+      <p><a href="https://sugarmount21.com/en/ax/topic/android/">All notes on Android development</a> · <a href="https://sugarmount21.com/en/ax/">All AX notes</a></p>
+    </section>]]></description>
+    <pubDate>Fri, 01 Jan 2027 09:00:00 +0900</pubDate>
+  </item>
   <item>
     <title>App open ad on first launch: a new-user A/B test – SugarMount</title>
     <link>https://sugarmount21.com/en/ax/app-open-ad-first-session-test/</link>
@@ -305,10 +401,10 @@ canvas.drawImageRect(img, srcRect, dstRect, Paint()..filterQuality = FilterQuali
     <section aria-labelledby="ax-related-heading">
       <h2 id="ax-related-heading">More AX notes</h2>
       <ul>
+        <li><a href="https://sugarmount21.com/en/ax/in-app-review-when-to-ask/">In-app review not showing, and when to ask</a></li>
         <li><a href="https://sugarmount21.com/en/ax/hwpx-octet-stream-intent-filter/">On Android, HWPX can arrive as application/octet-stream: an 18-row intent matrix and the intent filter that fits it</a></li>
         <li><a href="https://sugarmount21.com/en/ax/android7-java-time-crash/">A launch crash only on Android 7: one java.time call in a shared module and a NewApi lint gate</a></li>
         <li><a href="https://sugarmount21.com/en/ax/jpeg-target-size-search/">Fitting a JPEG under a file size limit: quality binary search, a predicted long edge, and a final check against the original</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/string-version-compare/">&quot;6.7&quot; &lt; &quot;6.11&quot; is false: comparing Remote Config versions as strings froze content updates</a></li>
         <li><a href="https://sugarmount21.com/en/ax/integration-review-defects/">Every branch passed its AI review, and the merged code still had 12 defects</a></li>
         <li><a href="https://sugarmount21.com/en/ax/market-check-before-app/">We built three photo apps before checking the market: this year&#x27;s new apps had a median of 1,166 installs</a></li>
       </ul>
@@ -402,7 +498,7 @@ canvas.drawImageRect(img, srcRect, dstRect, Paint()..filterQuality = FilterQuali
         <li><a href="https://sugarmount21.com/en/ax/app-open-ad-first-session-test/">App open ad on first launch: a new-user A/B test</a></li>
         <li><a href="https://sugarmount21.com/en/ax/play-staged-rollout-completed/">A 20% staged rollout went out at 100%: Play refused a direct switch from completed back to 20%</a></li>
         <li><a href="https://sugarmount21.com/en/ax/flutter-impeller-raster-cache-jank/">Flutter Impeller jank: the raster cache is off</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/wsl-to-windows-claude-code/">Claude Code on WSL vs native Windows: what changed after the move</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/in-app-review-when-to-ask/">In-app review not showing, and when to ask</a></li>
       </ul>
       <p><a href="https://sugarmount21.com/en/ax/topic/store/">All notes on Play Store and monetization</a> · <a href="https://sugarmount21.com/en/ax/">All AX notes</a></p>
     </section>]]></description>
@@ -1439,7 +1535,7 @@ for f, bl in sorted(pages.items()):
       <h2 id="ax-related-heading">More AX notes</h2>
       <ul>
         <li><a href="https://sugarmount21.com/en/ax/string-version-compare/">&quot;6.7&quot; &lt; &quot;6.11&quot; is false: comparing Remote Config versions as strings froze content updates</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/android7-java-time-crash/">A launch crash only on Android 7: one java.time call in a shared module and a NewApi lint gate</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/in-app-review-when-to-ask/">In-app review not showing, and when to ask</a></li>
       </ul>
       <p><a href="https://sugarmount21.com/en/ax/">All AX notes</a></p>
     </section>]]></description>
@@ -3310,6 +3406,7 @@ expect(all.sort()).toEqual(files.sort());</code></pre>
     <section aria-labelledby="ax-app-heading">
       <h2 id="ax-app-heading">AX notes on this app</h2>
       <ul class="related-links">
+        <li><a href="https://sugarmount21.com/en/ax/in-app-review-when-to-ask/">In-app review not showing, and when to ask</a></li>
         <li><a href="https://sugarmount21.com/en/ax/flutter-impeller-raster-cache-jank/">Flutter Impeller jank: the raster cache is off</a></li>
       </ul>
     </section>
@@ -3793,8 +3890,8 @@ lifecycleScope.launch {
       <ul>
         <li><a href="https://sugarmount21.com/en/ax/hwpx-octet-stream-intent-filter/">On Android, HWPX can arrive as application/octet-stream: an 18-row intent matrix and the intent filter that fits it</a></li>
         <li><a href="https://sugarmount21.com/en/ax/string-version-compare/">&quot;6.7&quot; &lt; &quot;6.11&quot; is false: comparing Remote Config versions as strings froze content updates</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/in-app-review-when-to-ask/">In-app review not showing, and when to ask</a></li>
         <li><a href="https://sugarmount21.com/en/ax/jpeg-target-size-search/">Fitting a JPEG under a file size limit: quality binary search, a predicted long edge, and a final check against the original</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/flutter-impeller-raster-cache-jank/">Flutter Impeller jank: the raster cache is off</a></li>
         <li><a href="https://sugarmount21.com/en/ax/build-measures-contrast/">4.5:1 contrast in the site build: the dark hover pair that failed for 7 of 11 apps</a></li>
         <li><a href="https://sugarmount21.com/en/ax/result-card-tap-through/">Rapid taps and an unlocked Retry button: a 600 ms result-card lock, and the 28 crashes a stress run found next</a></li>
       </ul>
@@ -4053,10 +4150,10 @@ tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(":core
     <section aria-labelledby="ax-related-heading">
       <h2 id="ax-related-heading">More AX notes</h2>
       <ul>
+        <li><a href="https://sugarmount21.com/en/ax/in-app-review-when-to-ask/">In-app review not showing, and when to ask</a></li>
         <li><a href="https://sugarmount21.com/en/ax/jpeg-target-size-search/">Fitting a JPEG under a file size limit: quality binary search, a predicted long edge, and a final check against the original</a></li>
         <li><a href="https://sugarmount21.com/en/ax/flutter-impeller-raster-cache-jank/">Flutter Impeller jank: the raster cache is off</a></li>
         <li><a href="https://sugarmount21.com/en/ax/compose-korean-line-break/">Jetpack Compose splits Korean between syllables, but the stacked &#x27;R/u/l/e&#x27; label came from how a Row measures</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/hwpx-octet-stream-intent-filter/">On Android, HWPX can arrive as application/octet-stream: an 18-row intent matrix and the intent filter that fits it</a></li>
         <li><a href="https://sugarmount21.com/en/ax/subscription-details-94-percent/">A month of &#x27;temporary error&#x27;: our subscription details screen never waited for products, and 1 of 16 users started checkout</a></li>
         <li><a href="https://sugarmount21.com/en/ax/hwp-hancom-resave-check/">Seven edited HWP files in Hancom&#x27;s Android apps: 7 of 7 opened, and the re-save waited for a human sign-in</a></li>
       </ul>
@@ -5033,10 +5130,10 @@ font.save(dst)</code></pre>
     <section aria-labelledby="ax-related-heading">
       <h2 id="ax-related-heading">More AX notes</h2>
       <ul>
+        <li><a href="https://sugarmount21.com/en/ax/in-app-review-when-to-ask/">In-app review not showing, and when to ask</a></li>
         <li><a href="https://sugarmount21.com/en/ax/flutter-impeller-raster-cache-jank/">Flutter Impeller jank: the raster cache is off</a></li>
         <li><a href="https://sugarmount21.com/en/ax/android-assets-gz-suffix/">Pre-gzipping Android assets, measured: zero APK savings, and .pack.gz became .pack with a FileNotFoundException</a></li>
         <li><a href="https://sugarmount21.com/en/ax/compose-korean-line-break/">Jetpack Compose splits Korean between syllables, but the stacked &#x27;R/u/l/e&#x27; label came from how a Row measures</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/string-version-compare/">&quot;6.7&quot; &lt; &quot;6.11&quot; is false: comparing Remote Config versions as strings froze content updates</a></li>
         <li><a href="https://sugarmount21.com/en/ax/result-card-tap-through/">Rapid taps and an unlocked Retry button: a 600 ms result-card lock, and the 28 crashes a stress run found next</a></li>
         <li><a href="https://sugarmount21.com/en/ax/three-designs-three-judges/">Three agent designs, three judges: the market judge alone would have picked the one that crashed on every KakaoTalk file</a></li>
       </ul>
@@ -5256,8 +5353,8 @@ FlowRow(
       <ul>
         <li><a href="https://sugarmount21.com/en/ax/jpeg-target-size-search/">Fitting a JPEG under a file size limit: quality binary search, a predicted long edge, and a final check against the original</a></li>
         <li><a href="https://sugarmount21.com/en/ax/llm-explain-cost-limits/">The first LLM feature in a spell-check app: cost, model evaluation and daily caps for &quot;Why is this wrong?&quot;</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/in-app-review-when-to-ask/">In-app review not showing, and when to ask</a></li>
         <li><a href="https://sugarmount21.com/en/ax/string-version-compare/">&quot;6.7&quot; &lt; &quot;6.11&quot; is false: comparing Remote Config versions as strings froze content updates</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/android-assets-gz-suffix/">Pre-gzipping Android assets, measured: zero APK savings, and .pack.gz became .pack with a FileNotFoundException</a></li>
         <li><a href="https://sugarmount21.com/en/ax/hwp-hancom-resave-check/">Seven edited HWP files in Hancom&#x27;s Android apps: 7 of 7 opened, and the re-save waited for a human sign-in</a></li>
         <li><a href="https://sugarmount21.com/en/ax/interstitial-frequency-timeline/">We set interstitial frequency from device timelines, and tutorials don&#x27;t count</a></li>
       </ul>
@@ -5514,8 +5611,8 @@ if len(mine) != 1 or mine[0]['status'] != 'inProgress' or mine[0].get('userFract
     <section aria-labelledby="ax-related-heading">
       <h2 id="ax-related-heading">More AX notes</h2>
       <ul>
+        <li><a href="https://sugarmount21.com/en/ax/in-app-review-when-to-ask/">In-app review not showing, and when to ask</a></li>
         <li><a href="https://sugarmount21.com/en/ax/interstitial-frequency-timeline/">We set interstitial frequency from device timelines, and tutorials don&#x27;t count</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/hwp-hancom-resave-check/">Seven edited HWP files in Hancom&#x27;s Android apps: 7 of 7 opened, and the re-save waited for a human sign-in</a></li>
       </ul>
       <p><a href="https://sugarmount21.com/en/ax/">All AX notes</a></p>
     </section>]]></description>
@@ -5658,7 +5755,7 @@ EOF</code></pre>
       <h2 id="ax-related-heading">More AX notes</h2>
       <ul>
         <li><a href="https://sugarmount21.com/en/ax/market-check-before-app/">We built three photo apps before checking the market: this year&#x27;s new apps had a median of 1,166 installs</a></li>
-        <li><a href="https://sugarmount21.com/en/ax/flutter-impeller-raster-cache-jank/">Flutter Impeller jank: the raster cache is off</a></li>
+        <li><a href="https://sugarmount21.com/en/ax/in-app-review-when-to-ask/">In-app review not showing, and when to ask</a></li>
       </ul>
       <p><a href="https://sugarmount21.com/en/ax/">All AX notes</a></p>
     </section>]]></description>
@@ -7031,127 +7128,6 @@ anr=$($ADB logcat -d -b events | grep -cE "am_anr.*,$P,")</code></pre>
       <h2 id="app">Get Compress Image</h2>
       <p>An Android app that shrinks photos for forms, uploads and messages to under a size you choose, such as 100 KB or 500 KB. Photos are processed on your phone and never uploaded, and originals stay untouched. Requires Android 10 or later.</p>
       <div class="actions"><a class="button play-badge" href="https://play.google.com/store/apps/details?id=com.sugarmount.sugarcompress&amp;referrer=utm_source%3Dsugarmount21.com%26utm_medium%3Dhowto%26utm_campaign%3Dsugarcompress&amp;hl=en" rel="noopener">Get Compress Image on Google Play</a><a class="button button--outline" href="https://sugarmount21.com/en/apps/image-compress/">About Compress Image</a></div>
-    </section>]]></description>
-    <pubDate>Sun, 18 Oct 2026 09:00:00 +0900</pubDate>
-  </item>
-  <item>
-    <title>Convert HEIC to JPG on a Samsung Galaxy phone – SugarMount</title>
-    <link>https://sugarmount21.com/en/apps/image-convert/heic-to-jpg/</link>
-    <guid isPermaLink="true">https://sugarmount21.com/en/apps/image-convert/heic-to-jpg/</guid>
-    <description><![CDATA[<section class="hero">
-      <span class="eyebrow">Help · Android</span>
-      <h1>Convert HEIC to JPG on a Samsung Galaxy phone</h1>
-      <p class="lead">You can turn HEIC photos you already took into JPG right on this page, with no upload. If you convert often on your phone, Convert Image does several at once and leaves the originals untouched.</p>
-      <p class="note">This article is based on Convert Image JPG PNG WEBP 1.0.3, an Android app made by SugarMount. If you want future photos saved as JPG from the start, read "Without an app" first.</p>
-    </section>
-    <section class="tool" aria-labelledby="tool" data-tool="heic-to-jpg">
-      <h2 id="tool">Convert right on this page</h2>
-      <p>Pick HEIC photos from a Galaxy phone or an iPhone and get JPG files back. Pictures the browser already reads, such as PNG or WebP, can be turned into JPG too.</p>
-      <p class="muted">Photos are processed only inside this browser and never uploaded. Only when the browser cannot read HEIC itself (Chrome, Samsung Internet and others) does the tool fetch the decoder <a href="https://github.com/catdad-experiments/libheif-js" rel="noopener">libheif-js</a> (LGPL-3.0, about 380 KB) from jsDelivr. That is the tool's only network request, and it carries no photo.</p>
-      <p class="muted" data-nojs>This tool appears only when JavaScript is turned on in your browser.</p>
-      <form class="tool-form" hidden>
-        <div class="tool-drop" data-drop>
-          <label class="tool-label" for="hj-file">Choose photos</label>
-          <input id="hj-file" type="file" accept="image/heic,image/heif,.heic,.heif,image/*" multiple>
-          <p class="muted">Pick up to 20 HEIC photos at a time, or drag them onto this box.</p>
-        </div>
-        <p><label class="tool-label" for="hj-q">JPG quality <span data-q aria-hidden="true">92</span></label><input id="hj-q" type="range" min="40" max="100" step="1" value="92"></p>
-        <p><button type="submit" class="button">Convert with these settings</button></p>
-      </form>
-      <p class="tool-status" role="status" aria-live="polite" data-status></p>
-      <div class="tool-result" data-result hidden>
-        <div class="table-wrap" tabindex="0" role="region" aria-label="Conversion results">
-          <table>
-            <thead><tr><th scope="col">File</th><th scope="col">Original</th><th scope="col">JPG</th><th scope="col">Width × height</th></tr></thead>
-            <tbody data-rows></tbody>
-          </table>
-        </div>
-      </div>
-      <p class="muted">Photos over 16,777,216 pixels (4096 × 4096) are scaled down to fit, and a HEIC over 52 million pixels is not converted. From a HEIC that holds several pictures, only the primary one is converted. Transparent areas turn white, and location and camera details are not kept in the result. If Save does nothing, open this page in Chrome or Samsung Internet.</p>
-      <template data-msgs><span data-m="work">Converting {i} of {n}…</span><span data-m="done">Converted {ok} of {n} to JPG.</span><span data-m="over">More than 20 files, so only the first 20 were processed.</span><span data-m="none">Choose a photo first.</span><span data-m="bad">Could not read this as a picture</span><span data-m="heic">Could not decode this HEIC</span><span data-m="lib">This browser cannot read HEIC itself, so the decoder (about 380 KB) is downloading…</span><span data-m="net">Could not download the decoder. Check your connection and try again</span><span data-m="mem">The browser could not process it. Try a smaller photo</span><span data-m="big">The photo is too large</span><span data-m="larger">(larger than the original)</span><span data-m="scaled">(scaled down)</span><span data-m="multi">(primary of several pictures)</span><span data-m="save">Save</span></template>
-    </section>
-    <section aria-labelledby="difference">
-      <h2 id="difference">HEIC vs JPG</h2>
-      <p>HEIC is a file in the HEIF photo format, compressed with HEVC (H.265). JPG is far older, and almost every website, program and printer accepts it. That is why a HEIC photo that looks fine on your phone can be rejected by an upload form or fail to open on a PC.</p>
-      <p>Whether Android itself can read HEIC depends on the device. The supported formats table in the Android developer documentation says this about HEIF decoding:</p>
-      <blockquote cite="https://developer.android.com/media/platform/supported-formats"><p>"Android 9.0+ … Device optional. Check ImageDecoder.isMimeTypeSupported("image/heif") for 8-bit support. 10-bit decoding requires optional HEVC Main10 profile."</p></blockquote>
-      <p class="muted">Source: <a href="https://developer.android.com/media/platform/supported-formats" rel="noopener">Android Developers, Supported media formats</a></p>
-    </section>
-    <section aria-labelledby="without-app">
-      <h2 id="without-app">Without an app, and the limits</h2>
-      <p>Besides the tool above, there are a few ways to do it without an app.</p>
-      <ul>
-        <li><strong>Turn off HEIF saving in the Samsung Camera app</strong> — open Camera, tap the settings gear, go to <strong>Advanced picture options</strong> and turn off <strong>High efficiency pictures</strong>. New photos are then saved as JPG. <strong>Photos you already took stay HEIC.</strong></li>
-        <li><strong>Conversion when sharing from Samsung Gallery</strong> — Gallery has a switch named <strong>Convert HEIF images when sharing</strong>. It only applies to what you share, and may not leave a JPG file on the phone. When a Samsung Community user could not find it after updating to One UI 4, the answer was that it had moved to <strong>Gallery Labs</strong>, and the app itself says Labs functions are "not official, but only for internal test". Don't count on it.</li>
-        <li><strong>Convert on a PC</strong> — the PC program has to read HEIC, and you need to move the photos first.</li>
-        <li><strong>Upload to a converter website</strong> — no install, but the photos go to that site's server. Avoid it for photos of faces, IDs or documents.</li>
-      </ul>
-      <p class="muted">Checked: the labels come from the Samsung apps installed on a Galaxy S21 (One UI 7, Camera 15.0, Gallery 15.6) and a Galaxy S20 (One UI 5.1, Camera 13.1), December 9, 2026. That High efficiency pictures sits under Advanced picture options follows the accepted Samsung Community answer for the Galaxy S23. On other models the place can differ.</p>
-    </section>
-    <section aria-labelledby="app-steps">
-      <h2 id="app-steps">Convert HEIC to JPG with Convert Image</h2>
-      <ol class="steps">
-        <li><strong>Pick the photos</strong> — on the home screen tap <strong>Select photos</strong> or <strong>Pick from files</strong> and choose your HEIC photos. Use <strong>Pick from files</strong> to keep the original file names: the photo picker does not share names, so photos picked there are saved as "SugarConvert + time". The <strong>JPG for forms</strong> quick start (quality 90, transparent areas white) starts with JPG settings ready.</li>
-        <li><strong>Check the selection</strong> — the Selected photos screen shows the count and total size. If HEIC photos are included, a notice says they convert only where the device can decode them. Tap <strong>Next</strong>.
-          <figure><img src="https://sugarmount21.com/assets/apps/sugarconvert/heic-to-jpg-1-en.webp" width="270" height="413" loading="lazy" alt="The Selected photos screen shows three photos, 8.58 MB in total, a note that the free plan handles up to 20 photos at a time, and a format badge on each photo."><figcaption class="muted">Store screenshot taken for version 1.0.0. The sample photos are JPEGs.</figcaption></figure></li>
-        <li><strong>Choose JPEG</strong> — under <strong>Output format</strong> on Convert options, choose <strong>JPEG</strong> and set the quality. The default is 90; lower values give smaller files. Then tap <strong>Create results</strong>.
-          <figure><img src="https://sugarmount21.com/assets/apps/sugarconvert/heic-to-jpg-2-en.webp" width="270" height="413" loading="lazy" alt="The Convert options screen shows the original and the preview side by side, with JPEG selected as the output format, quality 90 and white for transparent areas."><figcaption class="muted">Store screenshot taken for version 1.0.0.</figcaption></figure></li>
-        <li><strong>Check and save</strong> — the Results screen shows the real size and resolution before and after. Tap <strong>Save all</strong>. The JPG files are saved as new files in <strong>Pictures/SugarConvert</strong>; the original HEIC files are not changed.
-          <figure><img src="https://sugarmount21.com/assets/apps/sugarconvert/heic-to-jpg-3-en.webp" width="270" height="413" loading="lazy" alt="The Results screen says 3 done, originals untouched, with the rule JPEG quality 90 white background and the total size going from 8.58 MB to 5.53 MB."><figcaption class="muted">Store screenshot taken for version 1.0.0. The sample photos are JPEGs.</figcaption></figure></li>
-        <li><strong>If some photos fail</strong> — a HEIC the device cannot decode is marked as failed on its own, and the rest continue. <strong>Retry failed only</strong> runs just those again. If they keep failing on the same phone, see "When it fails, and the limits".</li>
-      </ol>
-      <p class="muted">Test record: during development, HEIC input was checked on a Galaxy S21 (Android 15) with version 1.0.1 (September 25, 2026). Results on other models depend on whether the device has a HEIC decoder.</p>
-    </section>
-    <section aria-labelledby="compare">
-      <h2 id="compare">Methods compared</h2>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th scope="col">Method</th><th scope="col">Photos already taken</th><th scope="col">Upload</th><th scope="col">Many at once</th><th scope="col">Use it when</th></tr></thead>
-          <tbody>
-            <tr><th scope="row">Camera HEIF setting off</th><td>Not changed</td><td>None</td><td>Not applicable</td><td>You want future photos saved as JPG</td></tr>
-            <tr><th scope="row">Gallery share conversion (some models)</th><td>Only when shared</td><td>None</td><td>Varies by model</td><td>You only need to send a few photos in a chat</td></tr>
-            <tr><th scope="row">PC program</th><td>Yes</td><td>None</td><td>Depends on the program</td><td>The photos are already on your PC</td></tr>
-            <tr><th scope="row">Converter website</th><td>Yes</td><td>Sent to a server</td><td>Varies by site</td><td>Only for photos without faces or documents</td></tr>
-            <tr><th scope="row">The tool on this page</th><td>Yes, on any device with a browser</td><td>None</td><td>20 at a time</td><td>You need a few JPG files right now</td></tr>
-            <tr><th scope="row">Convert Image app</th><td>Yes, if the device can decode them</td><td>None</td><td>Free 20 per job, Pro 100</td><td>You need JPG files on the phone to upload or attach</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <p><strong>Verdict:</strong> to keep HEIC photos you already took as JPG files on your phone, a converter app is the quickest. If the problem is future photos, change the camera setting. Doing both means less converting later.</p>
-    </section>
-    <section aria-labelledby="limits">
-      <h2 id="limits">When it fails, and the limits</h2>
-      <ul>
-        <li><strong>HEIC the device cannot decode is not converted.</strong> The app reads photos with the phone's own decoder. Without one, or for HEIC the device does not support (such as 10-bit), that photo fails. Use a PC instead.</li>
-        <li><strong>EXIF data such as date taken and location is not copied.</strong> The new JPG has no photo metadata. The photo's orientation is applied when saving.</li>
-        <li><strong>HEIF files holding several images are not supported.</strong> Image sequences such as burst shots are refused.</li>
-        <li><strong>Size limits.</strong> Up to 50 MB and 50 megapixels per photo.</li>
-        <li><strong>Quality does not improve.</strong> JPG compresses again, so even quality 100 is not better than the original. A file can end up larger than the original; the Results screen shows it when that happens.</li>
-        <li><strong>The original HEIC stays.</strong> Results are new files, so you have both. Delete the originals in your gallery if you no longer need them.</li>
-      </ul>
-    </section>
-    <section aria-labelledby="faq">
-      <h2 id="faq">FAQ</h2>
-      <div class="faq">
-        <details><summary>Where are the converted JPGs?</summary><div><p>They are saved as new files in the Pictures/SugarConvert folder on your phone. You can also share them straight from the Results screen.</p></div></details>
-        <details><summary>Are my photos uploaded?</summary><div><p>No. Photos are converted on the phone only, and the app asks for no storage permission; it reads only the photos you pick. Anonymous usage statistics and error reports contain no photos or file names, and you can turn them off in Settings. Details are in the <a href="https://sugarmount21.com/en/privacy/image-convert/">Convert Image JPG PNG WEBP privacy policy</a>.</p></div></details>
-        <details><summary>Is it free?</summary><div><p>The free version converts up to 20 photos at a time. Pro is a one-time purchase that removes ads and allows 100 photos at a time. It is not a subscription.</p></div></details>
-        <details><summary>Can I convert to PNG or WebP instead?</summary><div><p>Yes. Choose PNG or WebP as the output format; you can even give single photos their own format. Saving as HEIC is not available.</p></div></details>
-        <details><summary>Does converting HEIC to JPG lose quality?</summary><div><p>JPG compresses again, so there can be a small difference. At the default quality of 90, most photos look the same as the original. Raise the quality if detail matters, lower it if file size matters.</p></div></details>
-      </div>
-    </section>
-    <section aria-labelledby="related">
-      <h2 id="related">Related articles</h2>
-      <ul>
-        <li><a href="https://sugarmount21.com/en/apps/image-convert/png-to-jpg/">Convert PNG to JPG on a Galaxy phone</a></li>
-        <li><a href="https://sugarmount21.com/en/apps/image-compress/photo-under-100kb/">Compress a photo to under 100 KB</a></li>
-        <li><a href="https://sugarmount21.com/en/apps/image-compress/id-photo-size/">Resize a photo for Korean ID and application uploads</a></li>
-      </ul>
-    </section>
-    <section aria-labelledby="app">
-      <h2 id="app">Get Convert Image JPG PNG WEBP</h2>
-      <p>An Android app that turns HEIC, PNG and WebP photos into new JPG, PNG or WebP files. It handles several photos at once on your phone, with no upload and no sign-up. Requires Android 10 or later.</p>
-      <div class="actions"><a class="button play-badge" href="https://play.google.com/store/apps/details?id=com.sugarmount.sugarconvert&amp;referrer=utm_source%3Dsugarmount21.com%26utm_medium%3Dhowto%26utm_campaign%3Dsugarconvert&amp;hl=en" rel="noopener">Get Convert Image JPG PNG WEBP on Google Play</a><a class="button button--outline" href="https://sugarmount21.com/en/apps/image-convert/">About Convert Image JPG PNG WEBP</a></div>
     </section>]]></description>
     <pubDate>Sun, 18 Oct 2026 09:00:00 +0900</pubDate>
   </item>
