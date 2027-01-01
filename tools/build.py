@@ -1181,6 +1181,7 @@ def build_ax_topic(tp, lang):
 
 # ---------------------------------------------------------------- AX board and series (2026-11-13 hub redesign)
 SEP = ' <span aria-hidden="true">·</span> '
+ROW_SEP = " · "  # board rows and series cards on the hub: the span costs 32 B each, ~1.7 KB of the 40 KB page budget
 
 def ax_series_url(sr, lang): return url(lang, f"/ax/series/{sr['id']}/")
 def ax_page_url(p, lang): return url(lang, "/ax/") if p == 1 else url(lang, f"/ax/page/{p}/")
@@ -1213,7 +1214,7 @@ def ax_row(u, n, d, lang, desc=True):
         bits.append(f'<span class="ax-tag ax-tag-series" title="{esc(sr[lang]["name"])}">'
                     f'{esc(AX_T[lang]["ax_series_badge"].format(i=i + 1, n=len(parts)))}</span>')
     sub = f'<p class="ax-row-desc">{esc(clip_sentences(d, 90 if lang == "ko" else 150))}</p>' if desc and d else ""
-    return f'\n        <li><a class="ax-row-title" href="{u}">{esc(n)}</a><p class="ax-row-meta">{SEP.join(bits)}</p>{sub}</li>'
+    return f'\n        <li><a class="ax-row-title" href="{u}">{esc(n)}</a><p class="ax-row-meta">{ROW_SEP.join(bits)}</p>{sub}</li>'
 
 def ax_board_pages(lang):
     arts = ax_articles(lang)
@@ -1246,7 +1247,7 @@ def ax_series_cards(lang):
         last = max(published(relpath_of(u)) for u, _ in parts)
         out.append(f'\n        <li class="ax-series-card"><a class="ax-row-title" href="{ax_series_url(sr, lang)}">{esc(sr[lang]["name"])}</a>'
                    f'<p class="ax-row-desc">{esc(sr[lang]["desc"])}</p>'
-                   f'<p class="ax-row-meta"><span>{t["ax_series_n"].format(n=len(parts))}</span>{SEP}'
+                   f'<p class="ax-row-meta"><span>{t["ax_series_n"].format(n=len(parts))}</span>{ROW_SEP}'
                    f'<time datetime="{last}">{fmt_date(lang, last)}</time></p></li>')
     return f'\n      <ul class="ax-series-grid">{"".join(out)}\n      </ul>\n      ' if out else ""
 
